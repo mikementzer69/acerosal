@@ -208,18 +208,28 @@
         <div style="display: flex; gap: 30px; margin-bottom: 20px; flex-wrap: wrap;">
             <div style="flex: 1; min-width: 200px;">
                 <label style="display:block; margin-bottom: 8px; color: #ddd;">Departamento</label>
-                <select name="departamento" style="width: 100%; height: 45px; padding: 5px 10px; background-color: #111; color: #fff; border: 1px solid #444; border-radius: 4px;">
-                    @foreach(['San Salvador', 'La Libertad', 'Santa Ana', 'San Miguel', 'Sonsonate', 'Ahuachapán', 'Usulután', 'La Paz', 'La Unión', 'Cuscatlán', 'Chalatenango', 'Morazán', 'San Vicente', 'Cabañas'] as $depto)
-                        <option value="{{ $depto }}" {{ $cliente->departamento == $depto ? 'selected' : '' }}>
-                            {{ $depto }}
+                <select name="departamento" id="select_departamento" style="width: 100%; height: 45px; padding: 5px 10px; background-color: #111; color: #fff; border: 1px solid #444; border-radius: 4px;">
+                    <option value="">-- Seleccione Departamento --</option>
+                    @foreach($departamentos as $depto)
+                        @php
+                            $currentDepto = strtoupper(trim(old('departamento', $cliente->departamento ?? '')));
+                            $deptoUpper = strtoupper(trim($depto->depto_nombre));
+                            $isSel = ($currentDepto === $deptoUpper || str_contains($currentDepto, $deptoUpper) || str_contains($deptoUpper, $currentDepto));
+                        @endphp
+                        <option value="{{ $depto->depto_nombre }}"
+                                data-depto-key="{{ (int)$depto->depto_codigodte == 0 ? 17 : (int)$depto->depto_codigodte }}"
+                                data-codigodte="{{ $depto->depto_codigodte }}"
+                                {{ $isSel ? 'selected' : '' }}>
+                            {{ $depto->depto_nombre }}
                         </option>
                     @endforeach
                 </select>
             </div>
             <div style="flex: 1; min-width: 200px;">
-                <label style="display:block; margin-bottom: 8px; color: #ddd;">Ciudad</label>
-                <input type="text" name="ciudad" value="{{ old('ciudad', $cliente->ciudad) }}"
-                       style="width: 100%; padding: 10px; background-color: #111; color: #fff; border: 1px solid #444; border-radius: 4px;">
+                <label style="display:block; margin-bottom: 8px; color: #ddd;">Ciudad / Municipio</label>
+                <select name="ciudad" id="select_ciudad" style="width: 100%; height: 45px; padding: 5px 10px; background-color: #111; color: #fff; border: 1px solid #444; border-radius: 4px;">
+                    <option value="">-- Seleccione Municipio --</option>
+                </select>
             </div>
         </div>
 
@@ -303,5 +313,64 @@ document.addEventListener('DOMContentLoaded', function() {
             e.target.value = digits.length > 1 ? digits.slice(0, -1) + '-' + digits.slice(-1) : digits;
         });
     }
+
+    // Lógica dinámica de Departamentos y Municipios en Edición
+    const allMunicipios = @json($municipios ?? []);
+    const selectDepto = document.getElementById('select_departamento');
+    const selectCiudad = document.getElementById('select_ciudad');
+
+    function actualizarMunicipios(ciudadSeleccionada = null) {
+        if (!selectDepto || !selectCiudad) return;
+
+        const selectedOption = selectDepto.options[selectDepto.selectedIndex];
+        const deptoKey = selectedOption ? selectedOption.getAttribute('data-depto-key') : null;
+
+        selectCiudad.innerHTML = '';
+
+        if (!deptoKey) {
+            selectCiudad.innerHTML = '<option value="">-- Seleccione primero un Departamento --</option>';
+            return;
+        }
+
+        selectCiudad.innerHTML = '<option value="">-- Seleccione Municipio --</option>';
+
+        const filtrados = allMunicipios.filter(m => String(m.depto_id) === String(deptoKey));
+        let encontrado = false;
+        const objetivo = ciudadSeleccionada ? ciudadSeleccionada.trim().toUpperCase() : '';
+
+        filtrados.forEach(muni => {
+            const opt = document.createElement('option');
+            opt.value = muni.muni_nombre;
+            opt.textContent = muni.muni_nombre;
+            opt.setAttribute('data-codigodte', muni.muni_codigodte);
+
+            if (objetivo) {
+                const muniUpper = muni.muni_nombre.toUpperCase();
+                if (muniUpper === objetivo || muniUpper.includes(objetivo) || objetivo.includes(muniUpper)) {
+                    opt.selected = true;
+                    encontrado = true;
+                }
+            }
+
+            selectCiudad.appendChild(opt);
+        });
+
+        if (objetivo && !encontrado) {
+            const optExtra = document.createElement('option');
+            optExtra.value = ciudadSeleccionada;
+            optExtra.textContent = ciudadSeleccionada;
+            optExtra.selected = true;
+            selectCiudad.appendChild(optExtra);
+        }
+    }
+
+    if (selectDepto) {
+        selectDepto.addEventListener('change', function() {
+            actualizarMunicipios();
+        });
+    }
+
+    // Inicializar cargando los municipios del cliente actual
+    actualizarMunicipios(@json(old('ciudad', $cliente->ciudad)));
 });
 </script>

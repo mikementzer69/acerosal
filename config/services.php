@@ -35,4 +35,9 @@ return [
         ],
     ],
 
+    'dte' => [
+        'url' => env('DTE_API_URL', 'http://127.0.0.1:8000/api/v1'),
+        'key' => env('DTE_API_KEY', 'aceros_api_key_secret_2026'),
+    ],
+
 ];

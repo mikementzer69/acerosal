@@ -34,8 +34,10 @@ public function index(Request $request)
         $codigoSugerido = 'CLI-' . str_pad($lastId, 5, '0', STR_PAD_LEFT);
 
         $giros = \Illuminate\Support\Facades\DB::table('cliente_gironegocio')->where('estado', 1)->get();
+        $departamentos = \Illuminate\Support\Facades\DB::table('erp_departamentos')->orderBy('depto_nombre', 'asc')->get();
+        $municipios = \Illuminate\Support\Facades\DB::table('erp_municipios')->orderBy('muni_nombre', 'asc')->get();
 
-        return view('clientes.create', compact('codigoSugerido', 'giros'));
+        return view('clientes.create', compact('codigoSugerido', 'giros', 'departamentos', 'municipios'));
     }
 
     public function store(Request $request)
@@ -91,13 +93,15 @@ public function index(Request $request)
     }
 
     // Método para MOSTRAR el formulario
-public function edit($id)
-{
-    $cliente = Cliente::findOrFail($id);
-    $giros = \Illuminate\Support\Facades\DB::table('cliente_gironegocio')->where('estado', 1)->get();
-    
-    return view('clientes.edit', compact('cliente', 'giros'));
-}
+    public function edit($id)
+    {
+        $cliente = Cliente::findOrFail($id);
+        $giros = \Illuminate\Support\Facades\DB::table('cliente_gironegocio')->where('estado', 1)->get();
+        $departamentos = \Illuminate\Support\Facades\DB::table('erp_departamentos')->orderBy('depto_nombre', 'asc')->get();
+        $municipios = \Illuminate\Support\Facades\DB::table('erp_municipios')->orderBy('muni_nombre', 'asc')->get();
+
+        return view('clientes.edit', compact('cliente', 'giros', 'departamentos', 'municipios'));
+    }
 
 // Método para GUARDAR los cambios
 public function update(Request $request, $id)
