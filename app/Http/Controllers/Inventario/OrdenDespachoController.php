@@ -294,6 +294,11 @@ class OrdenDespachoController extends Controller
 
             DB::commit();
 
+            // Si se guardó como Orden de Despacho FINALIZADA, poblar automáticamente facturas_dte y facturas_dte_detalles (agrupado igual que la cotización)
+            if ($tipoGuardado !== 'cotizacion') {
+                app(\App\Services\DteClientService::class)->sincronizarOrdenDespacho((int)$orden->id_orden_despacho);
+            }
+
             $mensajeExito = ($tipoGuardado === 'cotizacion')
                 ? '¡Cotización guardada exitosamente! No se ha descontado inventario.'
                 : '¡Orden procesada! Stock y peso actualizados con merma de corte.';
@@ -415,10 +420,12 @@ public function productosPorFamilia($id_familia)
         try {
             $orden = OrdenDespacho::where('id_empresa', session('idEmpresa'))->findOrFail($id);
 
-            if ($orden->facturado == 1) {
-                return back()->with('error', '🚫 Error: La orden ya fue facturada y no puede anularse.');
+            if ($orden->facturado == 1 || ($orden->estado_dte ?? 'N') === 'S') {
+                DB::rollBack();
+                return back()->with('error', '🚫 Error: La orden ya fue facturada / certificada en DTE y no puede anularse.');
             }
             if ($orden->estado == 'ANULADA') {
+                DB::rollBack();
                 return back()->with('info', 'La orden ya se encuentra anulada.');
             }
 
@@ -636,6 +643,9 @@ public function productosPorFamilia($id_familia)
             ]);
 
             DB::commit();
+
+            // Poblar automáticamente las tablas facturas_dte y facturas_dte_detalles (agrupadas igual que la cotización) al convertir a Orden de Despacho
+            app(\App\Services\DteClientService::class)->sincronizarOrdenDespacho((int)$orden->id_orden_despacho);
 
             return redirect()->route('inventario.despacho.show', $orden->id_orden_despacho)
                 ->with('success', "✅ ¡Cotización #{$orden->numero_orden} convertida exitosamente a Orden de Despacho! El inventario y Kardex han sido actualizados.");

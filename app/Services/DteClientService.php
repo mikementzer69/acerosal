@@ -14,7 +14,7 @@ class DteClientService
     public function __construct()
     {
         // En local apunta al proyecto factura_electronica, en producción al dominio de tu VPS
-        $this->baseUrl = config('services.dte.url', env('DTE_API_URL', 'http://127.0.0.1:8000/api/v1'));
+        $this->baseUrl = config('services.dte.url', env('DTE_API_URL', 'http://localhost/factura_electronica/public/api/v1'));
         $this->apiKey = config('services.dte.key', env('DTE_API_KEY', 'aceros_api_key_secret_2026'));
 
         $this->http = new Client([
@@ -27,6 +27,29 @@ class DteClientService
             ],
             'verify' => false,
         ]);
+    }
+
+    /**
+     * Registra y agrupa automáticamente una Orden de Despacho recién finalizada/convertida
+     * dentro de las tablas facturas_dte y facturas_dte_detalles del módulo de Facturación Electrónica.
+     */
+    public function sincronizarOrdenDespacho(int $idOrdenDespacho): array
+    {
+        try {
+            $response = $this->http->post('facturas-dte/sincronizar-orden', [
+                'json' => [
+                    'id_orden_despacho' => $idOrdenDespacho,
+                ],
+            ]);
+
+            return json_decode($response->getBody()->getContents(), true) ?? ['success' => false];
+        } catch (\Throwable $e) {
+            Log::warning("DteClientService: No se pudo sincronizar automáticamente la orden {$idOrdenDespacho} hacia facturas_dte: " . $e->getMessage());
+            return [
+                'success' => false,
+                'message' => $e->getMessage(),
+            ];
+        }
     }
 
     /**

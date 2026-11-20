@@ -252,7 +252,11 @@
                 </select>
             </div>
             <div style="flex: 1; min-width: 150px; display: flex; align-items: center; margin-top: 25px;">
-                <input type="checkbox" name="exento" value="1" {{ old('exento') ? 'checked' : '' }} id="exento" style="width: 20px; height: 20px; margin-right: 10px; cursor: pointer;">
+                @php
+                    $valExentoCreate = old('exento', '0');
+                    $isExentoCheckedCreate = in_array(strtoupper(trim((string)$valExentoCreate)), ['1', 'S', 'SI', 'TRUE'], true);
+                @endphp
+                <input type="checkbox" name="exento" value="1" {{ $isExentoCheckedCreate ? 'checked' : '' }} id="exento" style="width: 20px; height: 20px; margin-right: 10px; cursor: pointer;">
                 <label for="exento" style="color: #ddd; cursor: pointer;">Cliente Exento de Impuestos</label>
             </div>
         </div>
