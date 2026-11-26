@@ -9,9 +9,25 @@
     </h2>
 
     @if(session('success'))
-        <div class="form-alert" style="background-color: #d4edda; color: #155724; border: 1px solid #c3e6cb;">
-            <i class="fa-solid fa-check-circle"></i> {{ session('success') }}
+        <div class="form-alert" style="background-color: #064e3b; color: #a7f3d0; border: 1px solid #059669; padding: 14px 20px; border-radius: 8px; margin-bottom: 20px; font-weight: bold; font-size: 1rem; display: flex; align-items: center; gap: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.3);">
+            <i class="fa-solid fa-circle-check" style="font-size: 1.4rem; color: #34d399;"></i>
+            <span>{{ session('success') }}</span>
         </div>
+        <script>
+            document.addEventListener('DOMContentLoaded', function() {
+                if (typeof Swal !== 'undefined') {
+                    Swal.fire({
+                        icon: 'success',
+                        title: '¡Operación Exitosa!',
+                        text: "{{ session('success') }}",
+                        timer: 2500,
+                        showConfirmButton: false,
+                        background: '#1e293b',
+                        color: '#fff'
+                    });
+                }
+            });
+        </script>
     @endif
 
     {{-- BUSCADOR --}}

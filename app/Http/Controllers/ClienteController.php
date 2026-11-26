@@ -43,6 +43,21 @@ class ClienteController extends Controller
 
     public function store(Request $request)
     {
+        // Pre-sanitizar: Si el campo solo contiene guiones o espacios (sin ningún dígito numérico), convertirlo a null
+        $cleanInputs = [];
+        foreach (['documento', 'nit', 'nrc', 'nite', 'pasaporte'] as $field) {
+            if ($request->has($field)) {
+                $raw = trim((string)$request->input($field));
+                $digits = preg_replace('/\D/', '', $raw);
+                if (empty($digits)) {
+                    $cleanInputs[$field] = null;
+                }
+            }
+        }
+        if (!empty($cleanInputs)) {
+            $request->merge($cleanInputs);
+        }
+
         // Validaciones
         $request->validate([
             'codigo'             => 'required|unique:clientes,codigo',
@@ -95,7 +110,7 @@ class ClienteController extends Controller
             'exento'             => $request->has('exento') ? '1' : '0',
         ]);
 
-        return redirect()->route('clientes.index')->with('success', 'Cliente registrado exitosamente.');
+        return redirect()->route('clientes.index')->with('success', 'Cliente "' . $data['nombre'] . '" registrado exitosamente.');
     }
 
     // Método para MOSTRAR el formulario
@@ -113,6 +128,21 @@ class ClienteController extends Controller
     public function update(Request $request, $id)
     {
         $cliente = Cliente::findOrFail($id);
+
+        // Pre-sanitizar: Si el campo solo contiene guiones o espacios (sin ningún dígito numérico), convertirlo a null
+        $cleanInputs = [];
+        foreach (['documento', 'nit', 'nrc', 'nite', 'pasaporte'] as $field) {
+            if ($request->has($field)) {
+                $raw = trim((string)$request->input($field));
+                $digits = preg_replace('/\D/', '', $raw);
+                if (empty($digits)) {
+                    $cleanInputs[$field] = null;
+                }
+            }
+        }
+        if (!empty($cleanInputs)) {
+            $request->merge($cleanInputs);
+        }
 
         $request->validate([
             'nombre'             => 'required|string|max:150',
@@ -139,7 +169,12 @@ class ClienteController extends Controller
 
         $cliente->update($data);
 
-        return redirect()->route('clientes.index')->with('success', 'Cliente actualizado correctamente.');
+        // Si el usuario eligió "Guardar y Volver", redirigir a index; de lo contrario, permanecer en la vista de edición con mensaje de éxito
+        if ($request->input('redirect_to') === 'index') {
+            return redirect()->route('clientes.index')->with('success', 'Cliente "' . $cliente->nombre . '" actualizado correctamente.');
+        }
+
+        return redirect()->route('clientes.edit', $cliente->id_cliente)->with('success', 'Cliente actualizado correctamente.');
     }
 
     public function destroy($id)

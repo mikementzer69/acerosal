@@ -41,9 +41,22 @@
         <i class="fa-solid fa-user-tie"></i> Nuevo Cliente
     </h2>
 
+    {{-- MENSAJE DE ÉXITO --}}
+    @if(session('success'))
+        <div style="background-color: #064e3b; color: #a7f3d0; border: 1px solid #059669; padding: 14px 20px; border-radius: 8px; margin-bottom: 25px; font-weight: bold; font-size: 1rem; display: flex; align-items: center; gap: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.3);">
+            <i class="fa-solid fa-circle-check" style="font-size: 1.4rem; color: #34d399;"></i>
+            <span>{{ session('success') }}</span>
+        </div>
+    @endif
+
+    {{-- MENSAJES DE ERROR DE VALIDACIÓN --}}
     @if ($errors->any())
-        <div class="form-alert form-error">
-            <ul>
+        <div style="background-color: #7f1d1d; color: #fecaca; border: 1px solid #dc2626; padding: 15px 20px; border-radius: 8px; margin-bottom: 25px; font-weight: bold; font-size: 0.95rem; box-shadow: 0 4px 6px rgba(0,0,0,0.3);">
+            <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 8px;">
+                <i class="fa-solid fa-triangle-exclamation" style="font-size: 1.4rem; color: #f87171;"></i>
+                <span>Por favor revisa los siguientes errores para poder guardar:</span>
+            </div>
+            <ul style="margin: 0; padding-left: 28px; font-weight: normal; line-height: 1.6;">
                 @foreach ($errors->all() as $error)
                     <li>{{ $error }}</li>
                 @endforeach
@@ -295,6 +308,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
     function formatearDUI(val) {
         let digits = val.replace(/\D/g, '');
+        if (!digits) return '';
         if (digits.length > 9) {
             // Formato NIT 14 dígitos si se colocó en documento
             digits = digits.slice(0, 14);
@@ -309,6 +323,7 @@ document.addEventListener('DOMContentLoaded', function() {
     function formatearNIT(val) {
         let isNatural = tipoClienteSelect && tipoClienteSelect.value === 'NATURAL';
         let digits = val.replace(/\D/g, '').slice(0, 14);
+        if (!digits) return '';
 
         if (isNatural && digits.length <= 9) {
             // Persona natural: 9 dígitos con guion al final
@@ -323,6 +338,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
     function formatearNRC(val) {
         let digits = val.replace(/\D/g, '').slice(0, 8);
+        if (!digits) return '';
         return digits.length > 1 ? digits.slice(0, -1) + '-' + digits.slice(-1) : digits;
     }
 
