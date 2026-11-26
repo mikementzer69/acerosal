@@ -489,7 +489,7 @@
                     <img class="company-logo-img" src="{{ $logoUrl }}" alt="{{ $empresa->nombre ?? 'Acerosal' }}">
                 </div>
                 @if(empty($empresa) || ($empresa->id_empresa ?? 1) == 1 || (isset($empresa->nombre) && stripos($empresa->nombre, 'acero') !== false))
-                    <div class="company-tagline">Distribución y Corte de Aceros Especiales</div>
+                    <div class="company-tagline">Calidad que se puede comprobar</div>
                 @endif
                 <div class="company-details">
                     <strong>{{ $empresa->razon_social ?? ($empresa->nombre ?? 'ACEROSAL S.A. DE C.V.') }}</strong><br>
