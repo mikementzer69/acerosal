@@ -113,13 +113,21 @@
                 <label style="display:block; margin-bottom: 8px; color: #ddd;">Documento (DUI)</label>
                 <input type="text" name="documento" value="{{ old('documento', $cliente->documento) }}" placeholder="00000000-0"
                        style="width: 100%; padding: 10px; background-color: #111; color: #fff; border: 1px solid #444; border-radius: 4px;">
+                <small id="help_dui" style="display:block; color:#888; font-size:0.75rem; margin-top:4px;">DUI: 9 dígitos (00000000-0)</small>
             </div>
             
             {{-- NIT --}}
             <div style="flex: 1; min-width: 180px;">
                 <label style="display:block; margin-bottom: 8px; color: #ddd;">NIT</label>
-                <input type="text" name="nit" value="{{ old('nit', $cliente->nit) }}" placeholder="0000-000000-000-0"
+                @php
+                    $nitValor = old('nit', $cliente->nit);
+                    if (empty($nitValor)) {
+                        $nitValor = $cliente->documento;
+                    }
+                @endphp
+                <input type="text" name="nit" value="{{ $nitValor }}" placeholder="0000-000000-000-0 ó 00000000-0"
                        style="width: 100%; padding: 10px; background-color: #111; color: #fff; border: 1px solid #444; border-radius: 4px;">
+                <small id="help_nit" style="display:block; color:#888; font-size:0.75rem; margin-top:4px;">Empresa: 14 dígitos | Natural: 9 dígitos (DUI)</small>
             </div>
 
             {{-- NRC --}}
@@ -127,6 +135,7 @@
                 <label style="display:block; margin-bottom: 8px; color: #ddd;">NRC</label>
                 <input type="text" name="nrc" value="{{ old('nrc', $cliente->nrc) }}" placeholder="123456-7"
                        style="width: 100%; padding: 10px; background-color: #111; color: #fff; border: 1px solid #444; border-radius: 4px;">
+                <small style="display:block; color:#888; font-size:0.75rem; margin-top:4px;">Registro IVA (ej. 123456-7)</small>
             </div>
 
             {{-- Giro de Negocio --}}
@@ -293,28 +302,77 @@ $(document).ready(function() {
 });
 
 document.addEventListener('DOMContentLoaded', function() {
+    const tipoClienteSelect = document.querySelector('select[name="tipo_cliente"]');
     const duiInput = document.querySelector('input[name="documento"]');
     const nitInput = document.querySelector('input[name="nit"]');
     const nrcInput = document.querySelector('input[name="nrc"]');
 
+    function formatearDUI(val) {
+        let digits = val.replace(/\D/g, '');
+        if (digits.length > 9) {
+            // Formato NIT 14 dígitos si se colocó en documento
+            digits = digits.slice(0, 14);
+            let m = digits.match(/(\d{0,4})(\d{0,6})(\d{0,3})(\d{0,1})/);
+            return !m[2] ? m[1] : m[1] + (m[2] ? '-' + m[2] : '') + (m[3] ? '-' + m[3] : '') + (m[4] ? '-' + m[4] : '');
+        }
+        digits = digits.slice(0, 9);
+        let m = digits.match(/(\d{0,8})(\d{0,1})/);
+        return !m[2] ? m[1] : m[1] + '-' + m[2];
+    }
+
+    function formatearNIT(val) {
+        let isNatural = tipoClienteSelect && tipoClienteSelect.value === 'NATURAL';
+        let digits = val.replace(/\D/g, '').slice(0, 14);
+
+        if (isNatural && digits.length <= 9) {
+            // Persona natural: 9 dígitos con guion al final
+            let m = digits.match(/(\d{0,8})(\d{0,1})/);
+            return !m[2] ? m[1] : m[1] + '-' + m[2];
+        }
+
+        // 14 dígitos (Empresa o tradicional)
+        let m = digits.match(/(\d{0,4})(\d{0,6})(\d{0,3})(\d{0,1})/);
+        return !m[2] ? m[1] : m[1] + (m[2] ? '-' + m[2] : '') + (m[3] ? '-' + m[3] : '') + (m[4] ? '-' + m[4] : '');
+    }
+
+    function formatearNRC(val) {
+        let digits = val.replace(/\D/g, '').slice(0, 8);
+        return digits.length > 1 ? digits.slice(0, -1) + '-' + digits.slice(-1) : digits;
+    }
+
     if (duiInput) {
         duiInput.addEventListener('input', function(e) {
-            let x = e.target.value.replace(/\D/g, '').match(/(\d{0,8})(\d{0,1})/);
-            e.target.value = !x[2] ? x[1] : x[1] + '-' + x[2];
+            e.target.value = formatearDUI(e.target.value);
+        });
+
+        // Al salir del campo DUI, si es persona natural y NIT está vacío, copiar DUI a NIT
+        duiInput.addEventListener('blur', function() {
+            if (tipoClienteSelect && tipoClienteSelect.value === 'NATURAL' && nitInput && !nitInput.value.trim()) {
+                nitInput.value = duiInput.value;
+            }
         });
     }
 
     if (nitInput) {
         nitInput.addEventListener('input', function(e) {
-            let x = e.target.value.replace(/\D/g, '').match(/(\d{0,4})(\d{0,6})(\d{0,3})(\d{0,1})/);
-            e.target.value = !x[2] ? x[1] : x[1] + (x[2] ? '-' + x[2] : '') + (x[3] ? '-' + x[3] : '') + (x[4] ? '-' + x[4] : '');
+            e.target.value = formatearNIT(e.target.value);
         });
     }
 
     if (nrcInput) {
         nrcInput.addEventListener('input', function(e) {
-            let digits = e.target.value.replace(/\D/g, '').slice(0, 8);
-            e.target.value = digits.length > 1 ? digits.slice(0, -1) + '-' + digits.slice(-1) : digits;
+            e.target.value = formatearNRC(e.target.value);
+        });
+    }
+
+    if (tipoClienteSelect) {
+        tipoClienteSelect.addEventListener('change', function() {
+            if (nitInput && nitInput.value) {
+                nitInput.value = formatearNIT(nitInput.value);
+            }
+            if (tipoClienteSelect.value === 'NATURAL' && duiInput && duiInput.value && nitInput && !nitInput.value.trim()) {
+                nitInput.value = duiInput.value;
+            }
         });
     }
 

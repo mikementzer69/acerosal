@@ -2,30 +2,31 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Inventario\Cliente; // <--- Namespace correcto
+use App\Models\Inventario\Cliente;
 use Illuminate\Http\Request;
 
 class ClienteController extends Controller
 {
-public function index(Request $request)
-{
-    $query = Cliente::where('estado', '!=', 'ELIMINADO');
+    public function index(Request $request)
+    {
+        $query = Cliente::where('estado', '!=', 'ELIMINADO');
 
-    // Lógica del buscador
-    if ($request->has('busqueda') && $request->busqueda != '') {
-        $busqueda = $request->busqueda;
-        $query->where(function($q) use ($busqueda) {
-            $q->where('codigo', 'like', "%$busqueda%")
-              ->orWhere('nombre', 'like', "%$busqueda%")
-              ->orWhere('documento', 'like', "%$busqueda%");
-        });
+        // Lógica del buscador
+        if ($request->has('busqueda') && $request->busqueda != '') {
+            $busqueda = trim($request->busqueda);
+            $query->where(function($q) use ($busqueda) {
+                $q->where('codigo', 'like', "%$busqueda%")
+                  ->orWhere('nombre', 'like', "%$busqueda%")
+                  ->orWhere('documento', 'like', "%$busqueda%")
+                  ->orWhere('nit', 'like', "%$busqueda%");
+            });
+        }
+
+        // Usar paginate(10) en lugar de get() para que salgan los numeritos abajo
+        $clientes = $query->orderBy('id_cliente', 'desc')->paginate(10);
+
+        return view('clientes.index', compact('clientes'));
     }
-
-    // Usar paginate(10) en lugar de get() para que salgan los numeritos abajo
-    $clientes = $query->orderBy('id_cliente', 'desc')->paginate(10);
-
-    return view('clientes.index', compact('clientes'));
-}
 
     public function create()
     {
@@ -46,9 +47,12 @@ public function index(Request $request)
         $request->validate([
             'codigo'             => 'required|unique:clientes,codigo',
             'nombre'             => 'required|string|max:150',
-            'documento'          => 'nullable|string|regex:/^\d{8}-\d$/', // DUI: 00000000-0
-            'nit'                => 'nullable|string|regex:/^\d{4}-\d{6}-\d{3}-\d$/', // NIT: 0000-000000-000-0
-            'nrc'                => 'nullable|string|regex:/^\d{1,7}-\d$/', // NRC: 123456-7 o 0123456-7
+            // DUI: 9 dígitos (00000000-0 o continuo) o NIT de 14 dígitos para empresas
+            'documento'          => ['nullable', 'string', 'regex:/^(\d{8}-\d|\d{9}|\d{4}-\d{6}-\d{3}-\d|\d{14})$/'],
+            // NIT: 14 dígitos empresas (0000-000000-000-0 o continuo) o 9 dígitos persona natural homologada (00000000-0 o continuo)
+            'nit'                => ['nullable', 'string', 'regex:/^(\d{4}-\d{6}-\d{3}-\d|\d{14}|\d{8}-\d|\d{9})$/'],
+            // NRC: 2 a 8 dígitos con o sin guion
+            'nrc'                => ['nullable', 'string', 'regex:/^(\d{1,7}-\d|\d{2,8})$/'],
             'nite'               => 'nullable|string|max:50',
             'pasaporte'          => 'nullable|string|max:50',
             'origen'             => 'required|in:N,E',
@@ -56,36 +60,38 @@ public function index(Request $request)
             'id_giro'            => 'nullable|integer',
             'correo'             => 'nullable|email',
         ], [
-            'documento.regex' => 'El formato del DUI debe ser 00000000-0',
-            'nit.regex'       => 'El formato del NIT debe ser 0000-000000-000-0',
-            'nrc.regex'       => 'El formato del NRC debe incluir guion y dígito verificador (ej. 123456-7)',
+            'documento.regex' => 'El formato del DUI debe ser de 9 dígitos (00000000-0).',
+            'nit.regex'       => 'El formato del NIT debe ser de 14 dígitos para empresas (0000-000000-000-0) o de 9 dígitos para personas naturales (00000000-0).',
+            'nrc.regex'       => 'El formato del NRC debe incluir el dígito verificador (ej. 123456-7).',
         ]);
+
+        $data = $this->normalizarDatosCliente($request->all());
 
         // Crear Cliente
         Cliente::create([
-            'codigo'             => $request->codigo,
-            'nombre'             => $request->nombre,
-            'nombre_comercial'   => $request->nombre_comercial,
-            'tipo_cliente'       => $request->tipo_cliente,
-            'documento'          => $request->documento,
-            'telefono'           => $request->telefono,
-            'correo'             => $request->correo,
-            'contacto_principal' => $request->contacto_principal,
-            'direccion'          => $request->direccion,
-            'ciudad'             => $request->ciudad,
-            'departamento'       => $request->departamento,
+            'codigo'             => $data['codigo'],
+            'nombre'             => $data['nombre'],
+            'nombre_comercial'   => $data['nombre_comercial'] ?? null,
+            'tipo_cliente'       => $data['tipo_cliente'] ?? 'NATURAL',
+            'documento'          => $data['documento'],
+            'telefono'           => $data['telefono'] ?? null,
+            'correo'             => $data['correo'] ?? null,
+            'contacto_principal' => $data['contacto_principal'] ?? null,
+            'direccion'          => $data['direccion'] ?? null,
+            'ciudad'             => $data['ciudad'] ?? null,
+            'departamento'       => $data['departamento'] ?? null,
             'pais'               => 'El Salvador', // Valor por defecto
-            'limite_credito'     => $request->limite_credito ?? 0,
-            'dias_credito'       => $request->dias_credito ?? 0,
-            'estado'             => $request->estado,
-            'notas'              => $request->notas ?? '',
-            'nit'                => $request->nit,
-            'nrc'                => $request->nrc,
-            'nite'               => $request->nite,
-            'pasaporte'          => $request->pasaporte,
-            'origen'             => $request->origen,
-            'tipo_contribuyente' => $request->tipo_contribuyente,
-            'id_giro'            => $request->id_giro,
+            'limite_credito'     => $data['limite_credito'] ?? 0,
+            'dias_credito'       => $data['dias_credito'] ?? 0,
+            'estado'             => $data['estado'] ?? 'ACTIVO',
+            'notas'              => $data['notas'] ?? '',
+            'nit'                => $data['nit'],
+            'nrc'                => $data['nrc'],
+            'nite'               => $data['nite'] ?? null,
+            'pasaporte'          => $data['pasaporte'] ?? null,
+            'origen'             => $data['origen'],
+            'tipo_contribuyente' => $data['tipo_contribuyente'],
+            'id_giro'            => $data['id_giro'] ?? null,
             'exento'             => $request->has('exento') ? '1' : '0',
         ]);
 
@@ -103,34 +109,105 @@ public function index(Request $request)
         return view('clientes.edit', compact('cliente', 'giros', 'departamentos', 'municipios'));
     }
 
-// Método para GUARDAR los cambios
-public function update(Request $request, $id)
-{
-    $cliente = Cliente::findOrFail($id);
+    // Método para GUARDAR los cambios
+    public function update(Request $request, $id)
+    {
+        $cliente = Cliente::findOrFail($id);
 
-    $request->validate([
-        'nombre'             => 'required|string|max:150',
-        'documento'          => 'nullable|string|regex:/^\d{8}-\d$/',
-        'nit'                => 'nullable|string|regex:/^\d{4}-\d{6}-\d{3}-\d$/',
-        'nrc'                => 'nullable|string|regex:/^\d{1,7}-\d$/',
-        'nite'               => 'nullable|string|max:50',
-        'pasaporte'          => 'nullable|string|max:50',
-        'origen'             => 'required|in:N,E',
-        'tipo_contribuyente' => 'required|in:O,M,G,P',
-        'id_giro'            => 'nullable|integer',
-        // Validar unique pero ignorando el ID actual para que no de error consigo mismo
-        'codigo'    => 'required|unique:clientes,codigo,' . $cliente->id_cliente . ',id_cliente',
-    ], [
-        'documento.regex' => 'El formato del DUI debe ser 00000000-0',
-        'nit.regex'       => 'El formato del NIT debe ser 0000-000000-000-0',
-        'nrc.regex'       => 'El formato del NRC debe incluir guion y dígito verificador (ej. 123456-7)',
-    ]);
+        $request->validate([
+            'nombre'             => 'required|string|max:150',
+            // DUI: 9 dígitos (00000000-0 o continuo) o NIT de 14 dígitos para empresas
+            'documento'          => ['nullable', 'string', 'regex:/^(\d{8}-\d|\d{9}|\d{4}-\d{6}-\d{3}-\d|\d{14})$/'],
+            // NIT: 14 dígitos empresas (0000-000000-000-0 o continuo) o 9 dígitos persona natural homologada (00000000-0 o continuo)
+            'nit'                => ['nullable', 'string', 'regex:/^(\d{4}-\d{6}-\d{3}-\d|\d{14}|\d{8}-\d|\d{9})$/'],
+            'nrc'                => ['nullable', 'string', 'regex:/^(\d{1,7}-\d|\d{2,8})$/'],
+            'nite'               => 'nullable|string|max:50',
+            'pasaporte'          => 'nullable|string|max:50',
+            'origen'             => 'required|in:N,E',
+            'tipo_contribuyente' => 'required|in:O,M,G,P',
+            'id_giro'            => 'nullable|integer',
+            // Validar unique pero ignorando el ID actual para que no de error consigo mismo
+            'codigo'             => 'required|unique:clientes,codigo,' . $cliente->id_cliente . ',id_cliente',
+        ], [
+            'documento.regex' => 'El formato del DUI debe ser de 9 dígitos (00000000-0).',
+            'nit.regex'       => 'El formato del NIT debe ser de 14 dígitos para empresas (0000-000000-000-0) o de 9 dígitos para personas naturales (00000000-0).',
+            'nrc.regex'       => 'El formato del NRC debe incluir el dígito verificador (ej. 123456-7).',
+        ]);
 
-    $data = $request->all();
-    $data['exento'] = $request->has('exento') ? '1' : '0';
+        $data = $this->normalizarDatosCliente($request->all());
+        $data['exento'] = $request->has('exento') ? '1' : '0';
 
-    $cliente->update($data);
+        $cliente->update($data);
 
-    return redirect()->route('clientes.index')->with('success', 'Cliente actualizado correctamente.');
-}
+        return redirect()->route('clientes.index')->with('success', 'Cliente actualizado correctamente.');
+    }
+
+    public function destroy($id)
+    {
+        $cliente = Cliente::findOrFail($id);
+        $cliente->update(['estado' => 'ELIMINADO']);
+
+        return redirect()->route('clientes.index')->with('success', 'Cliente eliminado correctamente.');
+    }
+
+    /**
+     * Normalizar formatos estándar de DUI, NIT y NRC
+     */
+    private function normalizarDatosCliente(array $data): array
+    {
+        $tipoCliente = strtoupper(trim((string)($data['tipo_cliente'] ?? '')));
+
+        // 1. Normalizar Documento (DUI o NIT)
+        if (!empty($data['documento'])) {
+            $digitsDoc = preg_replace('/\D/', '', (string)$data['documento']);
+            if (strlen($digitsDoc) === 9) {
+                $data['documento'] = substr($digitsDoc, 0, 8) . '-' . substr($digitsDoc, 8, 1);
+            } elseif (strlen($digitsDoc) === 14) {
+                $data['documento'] = substr($digitsDoc, 0, 4) . '-' . substr($digitsDoc, 4, 6) . '-' . substr($digitsDoc, 10, 3) . '-' . substr($digitsDoc, 13, 1);
+            }
+        } else {
+            $data['documento'] = null;
+        }
+
+        // 2. Normalizar NIT
+        if (!empty($data['nit'])) {
+            $digitsNit = preg_replace('/\D/', '', (string)$data['nit']);
+            if (strlen($digitsNit) === 14) {
+                $data['nit'] = substr($digitsNit, 0, 4) . '-' . substr($digitsNit, 4, 6) . '-' . substr($digitsNit, 10, 3) . '-' . substr($digitsNit, 13, 1);
+            } elseif (strlen($digitsNit) === 9) {
+                $data['nit'] = substr($digitsNit, 0, 8) . '-' . substr($digitsNit, 8, 1);
+            }
+        } else {
+            // Autocompletar NIT si no se suministró pero hay documento
+            if (!empty($data['documento'])) {
+                $digitsDoc = preg_replace('/\D/', '', (string)$data['documento']);
+                if (strlen($digitsDoc) === 14) {
+                    $data['nit'] = substr($digitsDoc, 0, 4) . '-' . substr($digitsDoc, 4, 6) . '-' . substr($digitsDoc, 10, 3) . '-' . substr($digitsDoc, 13, 1);
+                } elseif (strlen($digitsDoc) === 9 && $tipoCliente === 'NATURAL') {
+                    $data['nit'] = substr($digitsDoc, 0, 8) . '-' . substr($digitsDoc, 8, 1);
+                } else {
+                    $data['nit'] = null;
+                }
+            } else {
+                $data['nit'] = null;
+            }
+        }
+
+        // Si es empresa jurídica y el documento está vacío pero el NIT existe, respaldar en documento
+        if ($tipoCliente === 'JURIDICO' && empty($data['documento']) && !empty($data['nit'])) {
+            $data['documento'] = $data['nit'];
+        }
+
+        // 3. Normalizar NRC
+        if (!empty($data['nrc'])) {
+            $digitsNrc = preg_replace('/\D/', '', (string)$data['nrc']);
+            if (strlen($digitsNrc) >= 2 && strlen($digitsNrc) <= 8) {
+                $data['nrc'] = substr($digitsNrc, 0, -1) . '-' . substr($digitsNrc, -1);
+            }
+        } else {
+            $data['nrc'] = null;
+        }
+
+        return $data;
+    }
 }
