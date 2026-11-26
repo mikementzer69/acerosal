@@ -119,15 +119,9 @@
             {{-- NIT --}}
             <div style="flex: 1; min-width: 180px;">
                 <label style="display:block; margin-bottom: 8px; color: #ddd;">NIT</label>
-                @php
-                    $nitValor = old('nit', $cliente->nit);
-                    if (empty($nitValor)) {
-                        $nitValor = $cliente->documento;
-                    }
-                @endphp
-                <input type="text" name="nit" value="{{ $nitValor }}" placeholder="0000-000000-000-0 ó 00000000-0"
+                <input type="text" name="nit" value="{{ old('nit', $cliente->nit) }}" placeholder="0000-000000-000-0 ó 00000000-0"
                        style="width: 100%; padding: 10px; background-color: #111; color: #fff; border: 1px solid #444; border-radius: 4px;">
-                <small id="help_nit" style="display:block; color:#888; font-size:0.75rem; margin-top:4px;">Empresa: 14 dígitos | Natural: 9 dígitos (DUI)</small>
+                <small id="help_nit" style="display:block; color:#888; font-size:0.75rem; margin-top:4px;">Empresa: 14 dígitos | Natural: 9 dígitos</small>
             </div>
 
             {{-- NRC --}}
@@ -344,13 +338,6 @@ document.addEventListener('DOMContentLoaded', function() {
         duiInput.addEventListener('input', function(e) {
             e.target.value = formatearDUI(e.target.value);
         });
-
-        // Al salir del campo DUI, si es persona natural y NIT está vacío, copiar DUI a NIT
-        duiInput.addEventListener('blur', function() {
-            if (tipoClienteSelect && tipoClienteSelect.value === 'NATURAL' && nitInput && !nitInput.value.trim()) {
-                nitInput.value = duiInput.value;
-            }
-        });
     }
 
     if (nitInput) {
@@ -369,9 +356,6 @@ document.addEventListener('DOMContentLoaded', function() {
         tipoClienteSelect.addEventListener('change', function() {
             if (nitInput && nitInput.value) {
                 nitInput.value = formatearNIT(nitInput.value);
-            }
-            if (tipoClienteSelect.value === 'NATURAL' && duiInput && duiInput.value && nitInput && !nitInput.value.trim()) {
-                nitInput.value = duiInput.value;
             }
         });
     }

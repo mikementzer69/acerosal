@@ -164,36 +164,28 @@ class ClienteController extends Controller
                 $data['documento'] = substr($digitsDoc, 0, 8) . '-' . substr($digitsDoc, 8, 1);
             } elseif (strlen($digitsDoc) === 14) {
                 $data['documento'] = substr($digitsDoc, 0, 4) . '-' . substr($digitsDoc, 4, 6) . '-' . substr($digitsDoc, 10, 3) . '-' . substr($digitsDoc, 13, 1);
+            } else {
+                $data['documento'] = trim($data['documento']);
             }
         } else {
             $data['documento'] = null;
         }
 
-        // 2. Normalizar NIT
+        // 2. Normalizar NIT (Independiente: si el usuario lo borra o lo deja vacío, queda NULL)
         if (!empty($data['nit'])) {
             $digitsNit = preg_replace('/\D/', '', (string)$data['nit']);
             if (strlen($digitsNit) === 14) {
                 $data['nit'] = substr($digitsNit, 0, 4) . '-' . substr($digitsNit, 4, 6) . '-' . substr($digitsNit, 10, 3) . '-' . substr($digitsNit, 13, 1);
             } elseif (strlen($digitsNit) === 9) {
                 $data['nit'] = substr($digitsNit, 0, 8) . '-' . substr($digitsNit, 8, 1);
+            } else {
+                $data['nit'] = trim($data['nit']);
             }
         } else {
-            // Autocompletar NIT si no se suministró pero hay documento
-            if (!empty($data['documento'])) {
-                $digitsDoc = preg_replace('/\D/', '', (string)$data['documento']);
-                if (strlen($digitsDoc) === 14) {
-                    $data['nit'] = substr($digitsDoc, 0, 4) . '-' . substr($digitsDoc, 4, 6) . '-' . substr($digitsDoc, 10, 3) . '-' . substr($digitsDoc, 13, 1);
-                } elseif (strlen($digitsDoc) === 9 && $tipoCliente === 'NATURAL') {
-                    $data['nit'] = substr($digitsDoc, 0, 8) . '-' . substr($digitsDoc, 8, 1);
-                } else {
-                    $data['nit'] = null;
-                }
-            } else {
-                $data['nit'] = null;
-            }
+            $data['nit'] = null;
         }
 
-        // Si es empresa jurídica y el documento está vacío pero el NIT existe, respaldar en documento
+        // Si es empresa jurídica y el documento está vacío pero el NIT existe, respaldar en documento por compatibilidad legacy
         if ($tipoCliente === 'JURIDICO' && empty($data['documento']) && !empty($data['nit'])) {
             $data['documento'] = $data['nit'];
         }
@@ -203,6 +195,8 @@ class ClienteController extends Controller
             $digitsNrc = preg_replace('/\D/', '', (string)$data['nrc']);
             if (strlen($digitsNrc) >= 2 && strlen($digitsNrc) <= 8) {
                 $data['nrc'] = substr($digitsNrc, 0, -1) . '-' . substr($digitsNrc, -1);
+            } else {
+                $data['nrc'] = trim($data['nrc']);
             }
         } else {
             $data['nrc'] = null;
