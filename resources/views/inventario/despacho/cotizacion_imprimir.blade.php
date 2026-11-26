@@ -741,7 +741,7 @@
                 <ul>
                     <li>Precios expresados en <strong>Dólares de los Estados Unidos de América (USD)</strong>.</li>
                     <li>Validez de la oferta: <strong>8 días calendario</strong> a partir de la fecha de emisión.</li>
-                    <li>Disponibilidad de material y retazos sujeta a confirmación al momento de la orden.</li>
+                    <li>Disponibilidad de material sujeta a confirmación al momento de la orden.</li>
                     @if($aplicaRetencion1)
                         <li style="color: #DD101E; margin-top: 5px;">
                             <strong>Aviso Tributario (Art. 162 C.T.):</strong> Por su clasificación como <strong>Gran Contribuyente</strong>, aplica retención del <strong>1% de IVA</strong> en operaciones &ge; $100.00. El cliente emitirá Comprobante de Retención por dicho valor.

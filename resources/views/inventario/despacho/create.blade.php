@@ -458,8 +458,20 @@ function renderizarProductos(lista) {
     productoSelect.innerHTML = '<option value="">Seleccione producto (' + lista.length + ')</option>';
 
     lista.forEach(p => {
-        const mm = p.milimetros && p.milimetros !== '0' ? p.milimetros + ' mm' : '';
-        const plg = p.pulgadas && p.pulgadas !== '-' ? p.pulgadas + ' plg' : '';
+        let mm = '';
+        if (p.milimetros && p.milimetros !== '0') {
+            const strMM = String(p.milimetros).trim();
+            // Si ya contiene 'mm' o 'MM', no duplicar la unidad
+            mm = /mm/i.test(strMM) ? strMM : (strMM + ' mm');
+        }
+
+        let plg = '';
+        if (p.pulgadas && p.pulgadas !== '-') {
+            const strPlg = String(p.pulgadas).trim();
+            // Si ya contiene 'plg' o 'pulg', no duplicar
+            plg = /plg|pulg/i.test(strPlg) ? strPlg : (strPlg + ' plg');
+        }
+
         const peso = p.peso_lb_mts && parseFloat(p.peso_lb_mts) > 0 ? Number(p.peso_lb_mts) + ' lb/mts' : '';
 
         const partes = [mm, plg, peso].filter(Boolean);
@@ -479,20 +491,25 @@ function renderizarProductos(lista) {
 
 // LOGICA DE BUSQUEDA EN TIEMPO REAL
 function filtrarLocal() {
-    const valMM = document.getElementById('buscar_mm').value.toLowerCase();
-    const valPLG = document.getElementById('buscar_plg').value.toLowerCase();
+    const valMM = document.getElementById('buscar_mm').value.toLowerCase().trim();
+    const valPLG = document.getElementById('buscar_plg').value.toLowerCase().trim();
     
     // NUEVO FILTRO CODIGO / DESCRIPCION
-    const valCodigo = document.getElementById('buscar_codigo').value.toLowerCase();
+    const valCodigo = document.getElementById('buscar_codigo').value.toLowerCase().trim();
+
+    const cleanValMM = valMM.replace(/\s*mm/gi, '').trim();
+    const cleanValPLG = valPLG.replace(/\s*(plg|pulg|")/gi, '').trim();
 
     const filtrados = productosLocal.filter(p => {
-        // FILTRO MM (ahora como texto para permitir guiones, ej. 16-32):
-        const matchMM = valMM === '' || String(p.milimetros || '').toLowerCase().includes(valMM);
+        // FILTRO MM (flexible con o sin unidad mm):
+        const strMM = String(p.milimetros || '').toLowerCase();
+        const matchMM = valMM === '' || strMM.includes(valMM) || (cleanValMM !== '' && strMM.includes(cleanValMM));
 
         // FILTRO PLG:
-        const matchPLG = valPLG === '' || String(p.pulgadas).toLowerCase().includes(valPLG);
+        const strPLG = String(p.pulgadas || '').toLowerCase();
+        const matchPLG = valPLG === '' || strPLG.includes(valPLG) || (cleanValPLG !== '' && strPLG.includes(cleanValPLG));
 
-        // FILTRO CODIGO:
+        // FILTRO CODIGO / DESCRIPCIÓN:
         const strCodigo = (p.codigo || '').toLowerCase();
         const strDesc = (p.descripcion || '').toLowerCase();
         const matchCodigo = valCodigo === '' || strCodigo.includes(valCodigo) || strDesc.includes(valCodigo);
