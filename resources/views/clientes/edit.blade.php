@@ -80,13 +80,14 @@
         {{-- Aumentamos el gap a 30px para mayor separación --}}
         <div style="display: flex; gap: 30px; margin-bottom: 20px; flex-wrap: wrap;">
 
-            {{-- Código (Solo lectura - Gris metálico para resaltar pero oscuro) --}}
+            {{-- Código (Opcional) --}}
             <div style="flex: 1; min-width: 150px;">
-                <label style="display:block; margin-bottom: 8px; color: #ddd;">Código</label>
+                <label style="display:block; margin-bottom: 8px; color: #ddd;">Código (Opcional)</label>
                 <input type="text"
                        name="codigo"
-                       value="{{ $cliente->codigo }}"
-                       style="width: 100%; background-color: #4a5568 !important; color: #fff !important; font-weight: bold; border: 1px solid #2d3748; padding: 10px; border-radius: 4px;">
+                       value="{{ old('codigo', $cliente->codigo) }}"
+                       placeholder="Opcional..."
+                       style="width: 100%; background-color: #111; color: #fff; border: 1px solid #444; padding: 10px; border-radius: 4px;">
             </div>
 
             {{-- Tipo Cliente (Fondo Negro, Letra Blanca) --}}

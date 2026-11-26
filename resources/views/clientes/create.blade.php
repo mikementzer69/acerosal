@@ -79,14 +79,14 @@
         {{-- LÍNEA 1: CÓDIGO | TIPO | DOCUMENTO --}}
         <div style="display: flex; gap: 30px; margin-bottom: 20px; flex-wrap: wrap;">
 
-            {{-- Código (Solo lectura - Gris oscuro para diferenciar) --}}
+            {{-- Código (Opcional) --}}
             <div style="flex: 1; min-width: 150px;">
-                <label style="display:block; margin-bottom: 8px; color: #ddd;">Código *</label>
+                <label style="display:block; margin-bottom: 8px; color: #ddd;">Código (Opcional)</label>
                 <input type="text"
                        name="codigo"
                        value="{{ old('codigo', $codigoSugerido ?? '') }}"
-                       readonly
-                       style="width: 100%; background-color: #4a5568 !important; color: #fff !important; font-weight: bold; border: 1px solid #2d3748; padding: 10px; border-radius: 4px;">
+                       placeholder="Ej: CLI-0001"
+                       style="width: 100%; background-color: #111; color: #fff; border: 1px solid #444; padding: 10px; border-radius: 4px;">
             </div>
 
             {{-- Tipo Cliente --}}

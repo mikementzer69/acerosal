@@ -60,7 +60,7 @@ class ClienteController extends Controller
 
         // Validaciones
         $request->validate([
-            'codigo'             => 'required|unique:clientes,codigo',
+            'codigo'             => ['nullable', 'string', 'max:50', 'unique:clientes,codigo'],
             'nombre'             => 'required|string|max:150',
             // DUI: 9 dígitos (00000000-0 o continuo) o NIT de 14 dígitos para empresas
             'documento'          => ['nullable', 'string', 'regex:/^(\d{8}-\d|\d{9}|\d{4}-\d{6}-\d{3}-\d|\d{14})$/'],
@@ -75,12 +75,18 @@ class ClienteController extends Controller
             'id_giro'            => 'nullable|integer',
             'correo'             => 'nullable|email',
         ], [
+            'codigo.unique'   => 'El código ingresado ya está registrado con otro cliente.',
             'documento.regex' => 'El formato del DUI debe ser de 9 dígitos (00000000-0).',
             'nit.regex'       => 'El formato del NIT debe ser de 14 dígitos para empresas (0000-000000-000-0) o de 9 dígitos para personas naturales (00000000-0).',
             'nrc.regex'       => 'El formato del NRC debe incluir el dígito verificador (ej. 123456-7).',
         ]);
 
         $data = $this->normalizarDatosCliente($request->all());
+
+        if (empty(trim((string)($data['codigo'] ?? '')))) {
+            $lastId = (Cliente::max('id_cliente') ?? 0) + 1;
+            $data['codigo'] = 'CLI-' . str_pad($lastId, 5, '0', STR_PAD_LEFT);
+        }
 
         // Crear Cliente
         Cliente::create([
@@ -156,9 +162,10 @@ class ClienteController extends Controller
             'origen'             => 'required|in:N,E',
             'tipo_contribuyente' => 'required|in:O,M,G,P',
             'id_giro'            => 'nullable|integer',
-            // Validar unique pero ignorando el ID actual para que no de error consigo mismo
-            'codigo'             => 'required|unique:clientes,codigo,' . $cliente->id_cliente . ',id_cliente',
+            // Código es opcional; si se ingresa, se valida que sea único ignorando al cliente actual
+            'codigo'             => ['nullable', 'string', 'max:50', \Illuminate\Validation\Rule::unique('clientes', 'codigo')->ignore($cliente->id_cliente, 'id_cliente')],
         ], [
+            'codigo.unique'   => 'El código ingresado ya está registrado con otro cliente.',
             'documento.regex' => 'El formato del DUI debe ser de 9 dígitos (00000000-0).',
             'nit.regex'       => 'El formato del NIT debe ser de 14 dígitos para empresas (0000-000000-000-0) o de 9 dígitos para personas naturales (00000000-0).',
             'nrc.regex'       => 'El formato del NRC debe incluir el dígito verificador (ej. 123456-7).',
@@ -166,6 +173,11 @@ class ClienteController extends Controller
 
         $data = $this->normalizarDatosCliente($request->all());
         $data['exento'] = $request->has('exento') ? '1' : '0';
+
+        // Si el código viene vacío, guardarlo como null (o conservar el que tenía si no se envió en el form)
+        if (array_key_exists('codigo', $data)) {
+            $data['codigo'] = trim((string)$data['codigo']) ?: null;
+        }
 
         $cliente->update($data);
 
