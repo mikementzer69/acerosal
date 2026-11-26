@@ -337,19 +337,27 @@ class OrdenDespachoController extends Controller
      */
     public function imprimirCotizacion($id)
     {
-        $orden = OrdenDespacho::with([
+        $idEmpresaSession = session('idEmpresa');
+
+        $query = OrdenDespacho::with([
             'cliente',
             'vendedor',
             'detalles.familia',
             'detalles.producto',
             'detalles.lote',
             'detalles.pieza'
-        ])
-        ->where('id_empresa', session('idEmpresa'))
-        ->findOrFail($id);
+        ]);
+
+        if ($idEmpresaSession) {
+            $query->where('id_empresa', $idEmpresaSession);
+        }
+
+        $orden = $query->findOrFail($id);
+
+        $idEmpresa = $orden->id_empresa ?: ($idEmpresaSession ?: 1);
 
         $empresa = DB::table('empresas')
-            ->where('id_empresa', session('idEmpresa'))
+            ->where('id_empresa', $idEmpresa)
             ->first();
 
         return view('inventario.despacho.cotizacion_imprimir', compact('orden', 'empresa'));

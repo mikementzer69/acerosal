@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Cotización {{ $orden->numero_orden }} - Acerosal</title>
+    <title>Cotización {{ $orden->numero_orden }} - {{ $empresa->nombre ?? 'Acerosal' }}</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <style>
         :root {
@@ -488,9 +488,11 @@
                     @endphp
                     <img class="company-logo-img" src="{{ $logoUrl }}" alt="{{ $empresa->nombre ?? 'Acerosal' }}">
                 </div>
-                <div class="company-tagline">Distribución y Corte de Aceros Especiales</div>
+                @if(empty($empresa) || ($empresa->id_empresa ?? 1) == 1 || (isset($empresa->nombre) && stripos($empresa->nombre, 'acero') !== false))
+                    <div class="company-tagline">Distribución y Corte de Aceros Especiales</div>
+                @endif
                 <div class="company-details">
-                    <strong>{{ $empresa->razon_social ?? 'ACEROSAL S.A. DE C.V.' }}</strong><br>
+                    <strong>{{ $empresa->razon_social ?? ($empresa->nombre ?? 'ACEROSAL S.A. DE C.V.') }}</strong><br>
                     @if(!empty($empresa->nit)) NIT: {{ $empresa->nit }} &nbsp;|&nbsp; @endif
                     @if(!empty($empresa->nrc)) NRC: {{ $empresa->nrc }}<br>@endif
                     @if(!empty($empresa->direccion)) {{ $empresa->direccion }}<br>@endif
@@ -796,7 +798,7 @@
             <div>
                 <div class="sign-line">
                     {{ $orden->vendedor->nombre ?? 'Asesor Comercial' }} {{ $orden->vendedor->apellidos ?? '' }}<br>
-                    <span style="font-size: 9px; font-weight: normal; text-transform: none; color: #64748b;">Elaborado por (Acerosal)</span>
+                    <span style="font-size: 9px; font-weight: normal; text-transform: none; color: #64748b;">Elaborado por ({{ $empresa->nombre ?? 'Acerosal' }})</span>
                 </div>
             </div>
             <div>
@@ -809,7 +811,7 @@
 
         {{-- PIE DE PÁGINA --}}
         <div class="doc-footer">
-            Documento generado electrónicamente el {{ now()->format('d/m/Y H:i') }} — Acerosal ERP
+            Documento generado electrónicamente el {{ now()->format('d/m/Y H:i') }} — {{ $empresa->nombre ?? 'Acerosal' }} ERP
         </div>
 
     </div>
