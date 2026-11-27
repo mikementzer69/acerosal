@@ -175,13 +175,13 @@
     </div>
 
     {{-- TABLA PRINCIPAL DE VENTAS DIARIAS --}}
-    <div class="erp-table-container" style="margin-bottom: 24px;">
+    <div class="erp-table-container" style="margin-bottom: 16px;">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; padding: 0 4px;">
             <h3 style="margin: 0; font-size: 15px; color: #f8fafc;">
                 <i class="fa-solid fa-file-invoice" style="color: #38bdf8;"></i> Detalle de Ventas Electrónicas
             </h3>
             <span style="font-size: 12px; color: #94a3b8;">
-                Mostrando {{ count($registros) }} documento(s)
+                Mostrando {{ $registrosPaginados->firstItem() ?? 0 }} - {{ $registrosPaginados->lastItem() ?? 0 }} de {{ $registrosPaginados->total() }} documento(s)
             </span>
         </div>
 
@@ -200,7 +200,7 @@
                 </tr>
             </thead>
             <tbody>
-                @forelse($registros as $r)
+                @forelse($registrosPaginados as $r)
                     <tr style="{{ $r['invalidado'] ? 'opacity: 0.55; text-decoration: line-through;' : '' }}">
                         <td style="white-space: nowrap;">{{ $r['fecha_corta'] }}</td>
                         <td>
@@ -265,7 +265,7 @@
             @if(!empty($registros))
                 <tfoot>
                     <tr class="total-row-edit">
-                        <td colspan="4" style="text-align: right; font-size: 14px; letter-spacing: 0.4px;">TOTALES</td>
+                        <td colspan="4" style="text-align: right; font-size: 14px; letter-spacing: 0.4px;">TOTALES DEL PERÍODO ({{ $totales['cantidad_docs'] }} DOCS)</td>
                         <td style="text-align: right;">${{ number_format($totales['gravada'], 2) }}</td>
                         <td style="text-align: right;">${{ number_format($totales['iva'], 2) }}</td>
                         <td style="text-align: right;">{{ abs($totales['perc_ret']) > 0.0001 ? '$' . number_format($totales['perc_ret'], 2) : '-' }}</td>
@@ -276,6 +276,21 @@
             @endif
         </table>
     </div>
+
+    {{-- PAGINACIÓN (10 REGISTROS POR PÁGINA) --}}
+    @if($registrosPaginados->hasPages())
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; flex-wrap: wrap; gap: 15px; padding: 12px 18px; background: #0f172a; border: 1px solid #334155; border-radius: 8px;">
+            <div style="color: #94a3b8; font-size: 13px;">
+                Mostrando del <strong style="color: #ffffff;">{{ $registrosPaginados->firstItem() ?? 0 }}</strong>
+                al <strong style="color: #ffffff;">{{ $registrosPaginados->lastItem() ?? 0 }}</strong>
+                de un total de <strong style="color: #38bdf8;">{{ $registrosPaginados->total() }}</strong> documentos
+                (Página <strong style="color: #ffffff;">{{ $registrosPaginados->currentPage() }}</strong> de {{ $registrosPaginados->lastPage() }})
+            </div>
+            <div class="erp-pagination" style="margin: 0;">
+                {{ $registrosPaginados->onEachSide(1)->links('pagination::bootstrap-5') }}
+            </div>
+        </div>
+    @endif
 
     {{-- CUADRO RESUMEN DE VENTAS POR VENDEDOR --}}
     <div class="erp-table-container" style="border: 1px solid #3b82f6;">
@@ -346,4 +361,59 @@
     </div>
 
 </div>
+
+<style>
+.erp-pagination {
+    display: flex;
+    justify-content: center;
+}
+.erp-pagination nav {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+.erp-pagination .pagination {
+    display: flex;
+    list-style: none;
+    gap: 6px;
+    padding: 0;
+    margin: 0;
+    align-items: center;
+}
+.erp-pagination .page-link {
+    background-color: #1e293b !important;
+    border: 1px solid #334155 !important;
+    color: #e2e8f0 !important;
+    padding: 7px 13px;
+    border-radius: 6px;
+    text-decoration: none;
+    font-size: 0.88rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s ease;
+}
+.erp-pagination .page-item.active .page-link {
+    background-color: #3b82f6 !important;
+    border-color: #3b82f6 !important;
+    color: #ffffff !important;
+    font-weight: 700;
+}
+.erp-pagination .page-item.disabled .page-link {
+    background-color: #0f172a !important;
+    border-color: #1e293b !important;
+    color: #475569 !important;
+    cursor: not-allowed;
+    opacity: 0.6;
+}
+.erp-pagination .page-link:hover:not(.disabled) {
+    background-color: #334155 !important;
+    color: #38bdf8 !important;
+    border-color: #38bdf8 !important;
+}
+.erp-pagination .small.text-muted,
+.erp-pagination p {
+    display: none;
+}
+</style>
 @endsection

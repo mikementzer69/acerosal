@@ -7,6 +7,7 @@ use App\Http\Requests\Iva\VentasDiariasFilterRequest;
 use App\Services\Iva\VentasDiariasReportService;
 use App\Services\SimpleXlsxExporter;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Pagination\LengthAwarePaginator;
 
 class ReporteVentasDiariasController extends Controller
 {
@@ -24,7 +25,23 @@ class ReporteVentasDiariasController extends Controller
     {
         $reporte = $this->reportService->generar($request->validated());
 
-        return view('iva.reportes.ventas_diarias', compact('reporte'));
+        $todosRegistros = $reporte['registros'];
+        $perPage = 10;
+        $currentPage = LengthAwarePaginator::resolveCurrentPage();
+        $slice = array_slice($todosRegistros, ($currentPage - 1) * $perPage, $perPage);
+
+        $registrosPaginados = new LengthAwarePaginator(
+            $slice,
+            count($todosRegistros),
+            $perPage,
+            $currentPage,
+            [
+                'path'  => $request->url(),
+                'query' => $request->query(),
+            ]
+        );
+
+        return view('iva.reportes.ventas_diarias', compact('reporte', 'registrosPaginados'));
     }
 
     /**
