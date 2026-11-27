@@ -1,0 +1,349 @@
+@extends('layouts.app')
+
+@section('content')
+@php
+    $empresa    = $reporte['empresa'];
+    $filtros    = $reporte['filtros'];
+    $totales    = $reporte['totales'];
+    $registros  = $reporte['registros'];
+    $vendedores = $reporte['resumen_vendedores'];
+
+    $exportParams = array_filter([
+        'fecha_inicio'        => $filtros['fecha_inicio'],
+        'fecha_fin'           => $filtros['fecha_fin'],
+        'tipo_dte'            => $filtros['tipo_dte'],
+        'condicion_operacion' => $filtros['condicion_operacion'],
+        'id_vendedor'         => $filtros['id_vendedor'],
+        'incluir_anulados'    => $filtros['incluir_anulados'] ? 1 : null,
+    ], fn($v) => $v !== null && $v !== '');
+@endphp
+
+<div class="erp-section" style="max-width: 1360px;">
+
+    {{-- ENCABEZADO --}}
+    <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 12px; margin-bottom: 16px;">
+        <div>
+            <h2 class="erp-title" style="margin-bottom: 4px;">
+                <i class="fa-solid fa-chart-line"></i> Informe de Ventas Diarias — Facturación Electrónica (DTE)
+            </h2>
+            <div style="font-size: 13px; color: #334155; font-weight: 600;">
+                {{ $empresa['nombre'] }} &nbsp;|&nbsp;
+                Informe de Ventas desde <strong>{{ $filtros['fecha_inicio_fmt'] }}</strong> hasta <strong>{{ $filtros['fecha_fin_fmt'] }}</strong>
+                &nbsp;({{ $filtros['condicion_label'] }})
+            </div>
+        </div>
+
+        {{-- BOTONES DE DESCARGA --}}
+        <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+            <a href="{{ route('iva.reportes.ventas_diarias.pdf', $exportParams) }}"
+               class="btn-primary"
+               style="background: #dc2626; display: inline-flex; align-items: center; gap: 7px;">
+                <i class="fa-solid fa-file-pdf"></i> Descargar PDF
+            </a>
+
+            <a href="{{ route('iva.reportes.ventas_diarias.excel', $exportParams) }}"
+               class="btn-primary"
+               style="background: #15803d; display: inline-flex; align-items: center; gap: 7px;">
+                <i class="fa-solid fa-file-excel"></i> Descargar Excel
+            </a>
+        </div>
+    </div>
+
+    {{-- ERRORES DE VALIDACIÓN --}}
+    @if($errors->any())
+        <div style="background: #fee2e2; border: 1px solid #ef4444; color: #991b1b; padding: 12px 16px; border-radius: 8px; margin-bottom: 15px; font-size: 13px;">
+            <strong><i class="fa-solid fa-triangle-exclamation"></i> Verifique los filtros:</strong>
+            <ul style="margin: 6px 0 0 18px; padding: 0;">
+                @foreach($errors->all() as $err)
+                    <li>{{ $err }}</li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
+
+    {{-- ADVERTENCIA DE RESPALDO LOCAL SI LA API DTE NO RESPONDIÓ --}}
+    @if(!empty($reporte['advertencia']))
+        <div style="background: #fef3c7; border: 1px solid #f59e0b; color: #92400e; padding: 12px 16px; border-radius: 8px; margin-bottom: 15px; font-size: 13px;">
+            <i class="fa-solid fa-circle-exclamation"></i>
+            <strong>Aviso de conexión DTE:</strong> {{ $reporte['advertencia'] }}
+        </div>
+    @endif
+
+    {{-- FILTROS --}}
+    <form method="GET" action="{{ route('iva.reportes.ventas_diarias') }}" class="erp-search-form" style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 10px; padding: 16px;">
+        <div class="search-row">
+            <div>
+                <label for="fecha_inicio">Fecha Inicio:</label>
+                <input type="date"
+                       id="fecha_inicio"
+                       name="fecha_inicio"
+                       value="{{ $filtros['fecha_inicio'] }}"
+                       class="search-input"
+                       required>
+            </div>
+
+            <div>
+                <label for="fecha_fin">Fecha Fin:</label>
+                <input type="date"
+                       id="fecha_fin"
+                       name="fecha_fin"
+                       value="{{ $filtros['fecha_fin'] }}"
+                       class="search-input"
+                       required>
+            </div>
+
+            <div>
+                <label for="tipo_dte">Tipo Documento:</label>
+                <select id="tipo_dte" name="tipo_dte" class="search-input" style="min-width: 175px;">
+                    <option value="">-- Todos (Ventas DTE) --</option>
+                    <option value="01" {{ $filtros['tipo_dte'] === '01' ? 'selected' : '' }}>01 - Factura (FE)</option>
+                    <option value="03" {{ $filtros['tipo_dte'] === '03' ? 'selected' : '' }}>03 - Crédito Fiscal (CCF)</option>
+                    <option value="05" {{ $filtros['tipo_dte'] === '05' ? 'selected' : '' }}>05 - Nota de Crédito (NC)</option>
+                    <option value="06" {{ $filtros['tipo_dte'] === '06' ? 'selected' : '' }}>06 - Nota de Débito (ND)</option>
+                    <option value="11" {{ $filtros['tipo_dte'] === '11' ? 'selected' : '' }}>11 - Exportación (FEX)</option>
+                </select>
+            </div>
+
+            <div>
+                <label for="condicion_operacion">Condición:</label>
+                <select id="condicion_operacion" name="condicion_operacion" class="search-input" style="min-width: 160px;">
+                    <option value="">-- Todas --</option>
+                    <option value="1" {{ (string)$filtros['condicion_operacion'] === '1' ? 'selected' : '' }}>Efectivo / Contado</option>
+                    <option value="2" {{ (string)$filtros['condicion_operacion'] === '2' ? 'selected' : '' }}>Crédito</option>
+                </select>
+            </div>
+
+            <div>
+                <label for="id_vendedor">Vendedor:</label>
+                <select id="id_vendedor" name="id_vendedor" class="search-input" style="min-width: 185px;">
+                    <option value="">-- Todos los vendedores --</option>
+                    @foreach($reporte['vendedores_disponibles'] as $vend)
+                        <option value="{{ $vend['id'] }}" {{ (string)$filtros['id_vendedor'] === (string)$vend['id'] ? 'selected' : '' }}>
+                            {{ $vend['nombre'] }}
+                        </option>
+                    @endforeach
+                    <option value="SIN_VENDEDOR" {{ $filtros['id_vendedor'] === 'SIN_VENDEDOR' ? 'selected' : '' }}>
+                        Sin Vendedor Asignado
+                    </option>
+                </select>
+            </div>
+
+            <div style="justify-content: flex-end; padding-bottom: 8px;">
+                <label style="display: flex !important; align-items: center; gap: 6px; cursor: pointer; margin-bottom: 0 !important;">
+                    <input type="checkbox" name="incluir_anulados" value="1" {{ $filtros['incluir_anulados'] ? 'checked' : '' }}>
+                    <span>Incluir anulados</span>
+                </label>
+            </div>
+
+            <button class="btn-primary" type="submit" style="display: inline-flex; align-items: center; gap: 6px;">
+                <i class="fa-solid fa-magnifying-glass"></i> Consultar
+            </button>
+
+            <a class="btn-secondary" href="{{ route('iva.reportes.ventas_diarias') }}" style="display: inline-flex; align-items: center; gap: 6px;">
+                <i class="fa-solid fa-calendar-day"></i> Hoy
+            </a>
+        </div>
+    </form>
+
+    {{-- TARJETAS RESUMEN --}}
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin-bottom: 18px;">
+        <div style="background: #0f172a; border: 1px solid #334155; border-left: 4px solid #38bdf8; border-radius: 10px; padding: 14px 16px; color: #f8fafc;">
+            <div style="font-size: 11px; text-transform: uppercase; color: #94a3b8; font-weight: 700;">Documentos DTE</div>
+            <div style="font-size: 24px; font-weight: 700; margin-top: 4px; color: #38bdf8;">{{ number_format($totales['cantidad_docs']) }}</div>
+            <div style="font-size: 11px; color: #94a3b8; margin-top: 2px;">
+                Fuente: {{ $reporte['fuente'] === 'DTE_API' ? 'Facturación Electrónica' : 'Respaldo ERP' }}
+            </div>
+        </div>
+
+        <div style="background: #0f172a; border: 1px solid #334155; border-left: 4px solid #60a5fa; border-radius: 10px; padding: 14px 16px; color: #f8fafc;">
+            <div style="font-size: 11px; text-transform: uppercase; color: #94a3b8; font-weight: 700;">Total Gravada</div>
+            <div style="font-size: 24px; font-weight: 700; margin-top: 4px;">${{ number_format($totales['gravada'], 2) }}</div>
+            <div style="font-size: 11px; color: #94a3b8; margin-top: 2px;">FE (c/IVA) + CCF (neto)</div>
+        </div>
+
+        <div style="background: #0f172a; border: 1px solid #334155; border-left: 4px solid #fbbf24; border-radius: 10px; padding: 14px 16px; color: #f8fafc;">
+            <div style="font-size: 11px; text-transform: uppercase; color: #94a3b8; font-weight: 700;">Total I.V.A. (CCF/NC/ND)</div>
+            <div style="font-size: 24px; font-weight: 700; margin-top: 4px; color: #fbbf24;">${{ number_format($totales['iva'], 2) }}</div>
+            <div style="font-size: 11px; color: #94a3b8; margin-top: 2px;">Perc/Ret: ${{ number_format($totales['perc_ret'], 2) }}</div>
+        </div>
+
+        <div style="background: #0f172a; border: 1px solid #334155; border-left: 4px solid #22c55e; border-radius: 10px; padding: 14px 16px; color: #f8fafc;">
+            <div style="font-size: 11px; text-transform: uppercase; color: #94a3b8; font-weight: 700;">Total Ventas</div>
+            <div style="font-size: 24px; font-weight: 700; margin-top: 4px; color: #4ade80;">${{ number_format($totales['total'], 2) }}</div>
+            <div style="font-size: 11px; color: #94a3b8; margin-top: 2px;">Saldo Crédito: ${{ number_format($totales['saldo'], 2) }}</div>
+        </div>
+    </div>
+
+    {{-- TABLA PRINCIPAL DE VENTAS DIARIAS --}}
+    <div class="erp-table-container" style="margin-bottom: 24px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; padding: 0 4px;">
+            <h3 style="margin: 0; font-size: 15px; color: #f8fafc;">
+                <i class="fa-solid fa-file-invoice" style="color: #38bdf8;"></i> Detalle de Ventas Electrónicas
+            </h3>
+            <span style="font-size: 12px; color: #94a3b8;">
+                Mostrando {{ count($registros) }} documento(s)
+            </span>
+        </div>
+
+        <table class="erp-table">
+            <thead>
+                <tr>
+                    <th style="width: 85px;">Fecha</th>
+                    <th>Cliente</th>
+                    <th style="width: 155px;">Documento</th>
+                    <th style="width: 165px;">Vendedor</th>
+                    <th style="text-align: right; width: 100px;">Gravada</th>
+                    <th style="text-align: right; width: 88px;">I.V.A.</th>
+                    <th style="text-align: right; width: 88px;">Perc/Ret</th>
+                    <th style="text-align: right; width: 105px;">Total</th>
+                    <th style="text-align: right; width: 92px;">Saldo</th>
+                </tr>
+            </thead>
+            <tbody>
+                @forelse($registros as $r)
+                    <tr style="{{ $r['invalidado'] ? 'opacity: 0.55; text-decoration: line-through;' : '' }}">
+                        <td style="white-space: nowrap;">{{ $r['fecha_corta'] }}</td>
+                        <td>
+                            <div style="font-weight: 600; color: #f8fafc;">
+                                @if($r['cliente_codigo'] !== '')
+                                    <span style="color: #38bdf8; font-family: monospace; margin-right: 6px;">{{ $r['cliente_codigo'] }}</span>
+                                @endif
+                                {{ $r['cliente_nombre'] }}
+                            </div>
+                            @if(!empty($r['numero_orden']))
+                                <div style="font-size: 11px; color: #94a3b8; margin-top: 2px;">
+                                    Orden: {{ $r['numero_orden'] }}
+                                </div>
+                            @endif
+                        </td>
+                        <td>
+                            <span style="display: inline-block; padding: 2px 7px; border-radius: 4px; font-size: 11px; font-weight: 700; font-family: monospace;
+                                {{ $r['tipo_dte'] === '03' ? 'background: #1e3a8a; color: #93c5fd;' : ($r['tipo_dte'] === '05' ? 'background: #7f1d1d; color: #fca5a5;' : 'background: #334155; color: #e2e8f0;') }}">
+                                {{ $r['documento_corto'] }}
+                            </span>
+                            @if($r['invalidado'])
+                                <span style="background: #991b1b; color: #fecaca; padding: 1px 5px; border-radius: 3px; font-size: 10px; margin-left: 4px;">ANULADO</span>
+                            @elseif($r['estado_mh'] === 'CONTINGENCIA')
+                                <span style="background: #92400e; color: #fde68a; padding: 1px 5px; border-radius: 3px; font-size: 10px; margin-left: 4px;">CONT.</span>
+                            @endif
+                            @if($r['numero_control'])
+                                <div style="font-size: 10px; color: #94a3b8; font-family: monospace; margin-top: 2px;" title="{{ $r['numero_control'] }}">
+                                    {{ $r['numero_control'] }}
+                                </div>
+                            @endif
+                        </td>
+                        <td>
+                            <span style="color: {{ $r['vendedor_key'] === 'SIN_VENDEDOR' ? '#94a3b8' : '#e2e8f0' }}; font-size: 13px;">
+                                {{ $r['vendedor_nombre'] }}
+                            </span>
+                        </td>
+                        <td style="text-align: right; font-variant-numeric: tabular-nums;">
+                            {{ number_format($r['gravada'], 2) }}
+                        </td>
+                        <td style="text-align: right; font-variant-numeric: tabular-nums;">
+                            {{ abs($r['iva']) > 0.0001 ? number_format($r['iva'], 2) : '' }}
+                        </td>
+                        <td style="text-align: right; font-variant-numeric: tabular-nums; color: {{ $r['perc_ret'] < 0 ? '#f87171' : '#e2e8f0' }};">
+                            {{ abs($r['perc_ret']) > 0.0001 ? number_format($r['perc_ret'], 2) : '' }}
+                        </td>
+                        <td style="text-align: right; font-weight: 700; color: #f8fafc; font-variant-numeric: tabular-nums;">
+                            {{ number_format($r['total'], 2) }}
+                        </td>
+                        <td style="text-align: right; font-variant-numeric: tabular-nums;">
+                            {{ abs($r['saldo']) > 0.0001 ? number_format($r['saldo'], 2) : '' }}
+                        </td>
+                    </tr>
+                @empty
+                    <tr>
+                        <td colspan="9" class="no-results" style="padding: 30px;">
+                            <i class="fa-solid fa-folder-open" style="font-size: 2em; color: #64748b; display: block; margin-bottom: 8px;"></i>
+                            No se encontraron documentos de venta electrónica (DTE) en el rango seleccionado.
+                        </td>
+                    </tr>
+                @endforelse
+            </tbody>
+            @if(!empty($registros))
+                <tfoot>
+                    <tr class="total-row-edit">
+                        <td colspan="4" style="text-align: right; font-size: 14px; letter-spacing: 0.4px;">TOTALES</td>
+                        <td style="text-align: right;">${{ number_format($totales['gravada'], 2) }}</td>
+                        <td style="text-align: right;">${{ number_format($totales['iva'], 2) }}</td>
+                        <td style="text-align: right;">{{ abs($totales['perc_ret']) > 0.0001 ? '$' . number_format($totales['perc_ret'], 2) : '-' }}</td>
+                        <td style="text-align: right; color: #4ade80; font-size: 15px;">${{ number_format($totales['total'], 2) }}</td>
+                        <td style="text-align: right;">{{ abs($totales['saldo']) > 0.0001 ? '$' . number_format($totales['saldo'], 2) : '-' }}</td>
+                    </tr>
+                </tfoot>
+            @endif
+        </table>
+    </div>
+
+    {{-- CUADRO RESUMEN DE VENTAS POR VENDEDOR --}}
+    <div class="erp-table-container" style="border: 1px solid #3b82f6;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; padding: 0 4px; flex-wrap: wrap; gap: 8px;">
+            <h3 style="margin: 0; font-size: 15px; color: #38bdf8;">
+                <i class="fa-solid fa-users-line"></i> Cuadro Resumen de Ventas por Vendedor
+            </h3>
+            <span style="font-size: 12px; color: #94a3b8;">
+                Vendedor obtenido desde la Orden de Despacho vinculada al DTE
+            </span>
+        </div>
+
+        <table class="erp-table">
+            <thead>
+                <tr>
+                    <th>Vendedor</th>
+                    <th style="text-align: center; width: 110px;">Cant. Docs</th>
+                    <th style="text-align: right; width: 120px;">Gravada</th>
+                    <th style="text-align: right; width: 110px;">I.V.A.</th>
+                    <th style="text-align: right; width: 110px;">Perc/Ret</th>
+                    <th style="text-align: right; width: 130px;">Total Venta</th>
+                    <th style="text-align: right; width: 190px;">% Participación</th>
+                </tr>
+            </thead>
+            <tbody>
+                @forelse($vendedores as $v)
+                    <tr>
+                        <td style="font-weight: 600; color: #f8fafc;">
+                            <i class="fa-solid fa-user-tie" style="color: #60a5fa; margin-right: 6px;"></i>
+                            {{ $v['vendedor_nombre'] }}
+                        </td>
+                        <td style="text-align: center;">{{ $v['cantidad_docs'] }}</td>
+                        <td style="text-align: right;">${{ number_format($v['gravada'], 2) }}</td>
+                        <td style="text-align: right;">${{ number_format($v['iva'], 2) }}</td>
+                        <td style="text-align: right;">{{ abs($v['perc_ret']) > 0.0001 ? '$' . number_format($v['perc_ret'], 2) : '-' }}</td>
+                        <td style="text-align: right; font-weight: 700; color: #4ade80;">${{ number_format($v['total'], 2) }}</td>
+                        <td style="text-align: right;">
+                            <div style="display: flex; align-items: center; justify-content: flex-end; gap: 8px;">
+                                <div style="width: 90px; height: 8px; background: #334155; border-radius: 999px; overflow: hidden;">
+                                    <div style="width: {{ max(0, min(100, $v['porcentaje'])) }}%; height: 100%; background: #38bdf8;"></div>
+                                </div>
+                                <strong style="min-width: 55px; color: #38bdf8;">{{ number_format($v['porcentaje'], 2) }}%</strong>
+                            </div>
+                        </td>
+                    </tr>
+                @empty
+                    <tr>
+                        <td colspan="7" class="no-results" style="padding: 20px;">
+                            Sin datos de vendedores para el rango seleccionado.
+                        </td>
+                    </tr>
+                @endforelse
+            </tbody>
+            @if(!empty($vendedores))
+                <tfoot>
+                    <tr class="total-row-edit">
+                        <td>TOTAL VENDEDORES</td>
+                        <td style="text-align: center;">{{ $totales['cantidad_docs'] }}</td>
+                        <td style="text-align: right;">${{ number_format($totales['gravada'], 2) }}</td>
+                        <td style="text-align: right;">${{ number_format($totales['iva'], 2) }}</td>
+                        <td style="text-align: right;">{{ abs($totales['perc_ret']) > 0.0001 ? '$' . number_format($totales['perc_ret'], 2) : '-' }}</td>
+                        <td style="text-align: right; color: #4ade80;">${{ number_format($totales['total'], 2) }}</td>
+                        <td style="text-align: right; color: #38bdf8;">{{ $totales['total'] != 0 ? '100.00%' : '0.00%' }}</td>
+                    </tr>
+                </tfoot>
+            @endif
+        </table>
+    </div>
+
+</div>
+@endsection

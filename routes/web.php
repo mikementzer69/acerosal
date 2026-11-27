@@ -2,6 +2,7 @@
 
 
 use App\Http\Controllers\ClienteController;
+use App\Http\Controllers\Iva\ReporteVentasDiariasController;
 use App\Http\Controllers\Inventario\OrdenDespachoController;
 use App\Http\Controllers\Inventario\InventarioInicialController;
 use App\Http\Controllers\Inventario\EtiquetaPiezaController;
@@ -416,6 +417,16 @@ Route::post('/inventario/despacho/convertir/{id}', [OrdenDespachoController::cla
 // Ruta para imprimir cotización valorizada
 Route::get('/inventario/despacho/{id}/imprimir-cotizacion', [OrdenDespachoController::class, 'imprimirCotizacion'])
     ->name('inventario.despacho.imprimir_cotizacion');
+
+// Módulo de IVA — Reportes
+Route::prefix('iva/reportes')->name('iva.reportes.')->group(function () {
+    Route::get('/ventas-diarias', [ReporteVentasDiariasController::class, 'index'])
+        ->name('ventas_diarias');
+    Route::get('/ventas-diarias/pdf', [ReporteVentasDiariasController::class, 'exportPdf'])
+        ->name('ventas_diarias.pdf');
+    Route::get('/ventas-diarias/excel', [ReporteVentasDiariasController::class, 'exportExcel'])
+        ->name('ventas_diarias.excel');
+});
 
 Route::get(
     '/inventario/productos-por-familia/{id_familia}',

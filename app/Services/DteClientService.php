@@ -97,6 +97,31 @@ class DteClientService
     }
 
     /**
+     * Obtiene los DTE de ventas emitidos en un rango de fechas desde factura_electronica
+     */
+    public function obtenerVentasDiarias(array $filtros): array
+    {
+        try {
+            $query = array_filter($filtros, fn($v) => $v !== null && $v !== '');
+            $response = $this->http->get('reportes/ventas-diarias', [
+                'query' => $query,
+            ]);
+
+            $decoded = json_decode($response->getBody()->getContents(), true);
+
+            return is_array($decoded)
+                ? $decoded
+                : ['success' => false, 'message' => 'Respuesta inválida del servicio DTE.'];
+        } catch (\Exception $e) {
+            Log::error('DteClientService: Error al consultar ventas diarias DTE: ' . $e->getMessage());
+            return [
+                'success' => false,
+                'message' => 'No fue posible consultar los DTE desde el servicio de facturación electrónica: ' . $e->getMessage(),
+            ];
+        }
+    }
+
+    /**
      * Envía la petición al API central de Facturación Electrónica
      */
     protected function enviar(array $payload): array

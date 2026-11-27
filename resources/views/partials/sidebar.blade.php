@@ -143,6 +143,39 @@
         </li>
         @endif
 
+        <!-- IVA (Oculto para Bodegueros) -->
+        @if(!$esBodeguero)
+        @php $enIvaReportes = request()->is('iva/reportes*'); @endphp
+        <li class="sidebar-section">
+            <button class="sidebar-item" onclick="toggleSubmenu('ivaMenu')">
+                <i class="fa-solid fa-file-invoice-dollar"></i>
+                <span class="item-text">IVA</span>
+                <i class="fa-solid fa-chevron-down arrow {{ $enIvaReportes ? 'rotate' : '' }}"></i>
+            </button>
+
+            <ul id="ivaMenu" class="sidebar-submenu {{ $enIvaReportes ? 'open' : '' }}">
+                <li>
+                    <button type="button"
+                            class="sidebar-subtoggle"
+                            onclick="toggleSubmenu('ivaReportesMenu')"
+                            style="width: calc(100% - 20px); margin: 6px 10px; padding: 10px 14px; background: #1e293b; color: #93c5fd; border: 1px solid #334155; border-radius: 8px; display: flex; align-items: center; justify-content: space-between; cursor: pointer; font-size: 13px; font-weight: 700;">
+                        <span><i class="fa-solid fa-chart-column" style="margin-right: 8px;"></i>Reportes</span>
+                        <i class="fa-solid fa-chevron-down arrow {{ $enIvaReportes ? 'rotate' : '' }}"></i>
+                    </button>
+
+                    <ul id="ivaReportesMenu" class="sidebar-submenu {{ $enIvaReportes ? 'open' : '' }}" style="padding-left: 10px;">
+                        <li>
+                            <a href="{{ route('iva.reportes.ventas_diarias') }}"
+                               style="{{ request()->routeIs('iva.reportes.ventas_diarias*') ? 'background: #2563eb; color: #fff; font-weight: 700;' : '' }}">
+                                <i class="fa-solid fa-receipt"></i> Ventas Diarias (DTE)
+                            </a>
+                        </li>
+                    </ul>
+                </li>
+            </ul>
+        </li>
+        @endif
+
     </ul>
   </div>
 </aside>
