@@ -145,15 +145,19 @@
 
         <!-- IVA (Oculto para Bodegueros) -->
         @if(!$esBodeguero)
-        @php $enIvaReportes = request()->is('iva/reportes*'); @endphp
+        @php
+            $enIva = request()->is('iva/*');
+            $enIvaReportes = request()->is('iva/reportes*');
+            $enIvaCorrelativos = request()->is('iva/correlativos*');
+        @endphp
         <li class="sidebar-section">
             <button class="sidebar-item" onclick="toggleSubmenu('ivaMenu')">
                 <i class="fa-solid fa-file-invoice-dollar"></i>
                 <span class="item-text">IVA</span>
-                <i class="fa-solid fa-chevron-down arrow {{ $enIvaReportes ? 'rotate' : '' }}"></i>
+                <i class="fa-solid fa-chevron-down arrow {{ $enIva ? 'rotate' : '' }}"></i>
             </button>
 
-            <ul id="ivaMenu" class="sidebar-submenu {{ $enIvaReportes ? 'open' : '' }}">
+            <ul id="ivaMenu" class="sidebar-submenu {{ $enIva ? 'open' : '' }}">
                 <li>
                     <button type="button"
                             class="sidebar-subtoggle"
@@ -172,6 +176,15 @@
                         </li>
                     </ul>
                 </li>
+
+                @if(!$esVendedor)
+                <li>
+                    <a href="{{ route('iva.correlativos.index') }}"
+                       style="{{ $enIvaCorrelativos ? 'background: #2563eb; color: #fff; font-weight: 700;' : '' }}">
+                        <i class="fa-solid fa-list-ol"></i> Correlativos DTE
+                    </a>
+                </li>
+                @endif
             </ul>
         </li>
         @endif

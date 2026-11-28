@@ -122,6 +122,99 @@ class DteClientService
     }
 
     /**
+     * Obtiene el listado de correlativos DTE por empresa y año.
+     */
+    public function obtenerCorrelativos(int $idEmpresa, int $anio): array
+    {
+        try {
+            $response = $this->http->get('correlativos', [
+                'query' => [
+                    'id_empresa' => $idEmpresa,
+                    'anio'       => $anio,
+                ],
+            ]);
+
+            $decoded = json_decode($response->getBody()->getContents(), true);
+            return is_array($decoded)
+                ? $decoded
+                : ['success' => false, 'message' => 'Respuesta inválida del servicio DTE.'];
+        } catch (\Exception $e) {
+            Log::error('DteClientService: Error al consultar correlativos DTE: ' . $e->getMessage());
+            return [
+                'success' => false,
+                'message' => 'No se pudo consultar los correlativos en el servicio DTE: ' . $e->getMessage(),
+            ];
+        }
+    }
+
+    /**
+     * Crea o actualiza un correlativo DTE.
+     */
+    public function guardarCorrelativo(array $data): array
+    {
+        try {
+            $response = $this->http->post('correlativos', [
+                'json' => $data,
+            ]);
+
+            return json_decode($response->getBody()->getContents(), true)
+                ?? ['success' => false, 'message' => 'Respuesta inválida del servicio DTE.'];
+        } catch (\Exception $e) {
+            Log::error('DteClientService: Error al guardar correlativo DTE: ' . $e->getMessage());
+            return [
+                'success' => false,
+                'message' => 'No se pudo guardar el correlativo: ' . $e->getMessage(),
+            ];
+        }
+    }
+
+    /**
+     * Actualiza un correlativo DTE existente por ID.
+     */
+    public function actualizarCorrelativo(int $id, array $data): array
+    {
+        try {
+            $response = $this->http->put("correlativos/{$id}", [
+                'json' => $data,
+            ]);
+
+            return json_decode($response->getBody()->getContents(), true)
+                ?? ['success' => false, 'message' => 'Respuesta inválida del servicio DTE.'];
+        } catch (\Exception $e) {
+            Log::error("DteClientService: Error al actualizar correlativo DTE #{$id}: " . $e->getMessage());
+            return [
+                'success' => false,
+                'message' => 'No se pudo actualizar el correlativo: ' . $e->getMessage(),
+            ];
+        }
+    }
+
+    /**
+     * Inicializa o reinicia a 0 (próximo = 1) todos los correlativos de un año para la empresa.
+     */
+    public function inicializarAnioCorrelativos(int $idEmpresa, int $anio, bool $reiniciar = false): array
+    {
+        try {
+            $response = $this->http->post('correlativos/inicializar-anio', [
+                'json' => [
+                    'id_empresa' => $idEmpresa,
+                    'anio'       => $anio,
+                    'reiniciar'  => $reiniciar,
+                ],
+            ]);
+
+            return json_decode($response->getBody()->getContents(), true)
+                ?? ['success' => false, 'message' => 'Respuesta inválida del servicio DTE.'];
+        } catch (\Exception $e) {
+            Log::error('DteClientService: Error al inicializar año de correlativos DTE: ' . $e->getMessage());
+            return [
+                'success' => false,
+                'message' => 'No se pudo inicializar el año de correlativos: ' . $e->getMessage(),
+            ];
+        }
+    }
+
+    /**
      * Envía la petición al API central de Facturación Electrónica
      */
     protected function enviar(array $payload): array

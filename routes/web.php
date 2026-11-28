@@ -2,6 +2,7 @@
 
 
 use App\Http\Controllers\ClienteController;
+use App\Http\Controllers\Iva\CorrelativoDteController;
 use App\Http\Controllers\Iva\ReporteVentasDiariasController;
 use App\Http\Controllers\Inventario\OrdenDespachoController;
 use App\Http\Controllers\Inventario\InventarioInicialController;
@@ -418,7 +419,7 @@ Route::post('/inventario/despacho/convertir/{id}', [OrdenDespachoController::cla
 Route::get('/inventario/despacho/{id}/imprimir-cotizacion', [OrdenDespachoController::class, 'imprimirCotizacion'])
     ->name('inventario.despacho.imprimir_cotizacion');
 
-// Módulo de IVA — Reportes
+// Módulo de IVA — Reportes y Mantenimiento de Correlativos DTE
 Route::prefix('iva/reportes')->name('iva.reportes.')->group(function () {
     Route::get('/ventas-diarias', [ReporteVentasDiariasController::class, 'index'])
         ->name('ventas_diarias');
@@ -426,6 +427,17 @@ Route::prefix('iva/reportes')->name('iva.reportes.')->group(function () {
         ->name('ventas_diarias.pdf');
     Route::get('/ventas-diarias/excel', [ReporteVentasDiariasController::class, 'exportExcel'])
         ->name('ventas_diarias.excel');
+});
+
+Route::prefix('iva/correlativos')->name('iva.correlativos.')->group(function () {
+    Route::get('/', [CorrelativoDteController::class, 'index'])
+        ->name('index');
+    Route::post('/', [CorrelativoDteController::class, 'store'])
+        ->name('store');
+    Route::put('/{id}', [CorrelativoDteController::class, 'update'])
+        ->name('update');
+    Route::post('/inicializar-anio', [CorrelativoDteController::class, 'inicializarAnio'])
+        ->name('inicializar_anio');
 });
 
 Route::get(
