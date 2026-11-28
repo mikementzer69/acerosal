@@ -1,6 +1,59 @@
 @extends('layouts.app')
 
 @section('content')
+<link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
+<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+
+<style>
+.emisor-form-wrap input,
+.emisor-form-wrap select {
+    box-sizing: border-box !important;
+}
+.select2-container {
+    width: 100% !important;
+}
+.select2-container--default .select2-selection--single {
+    background-color: #0f172a !important;
+    border: 1px solid #334155 !important;
+    border-radius: 8px !important;
+    height: 40px !important;
+    color: #e2e8f0 !important;
+}
+.select2-container--default .select2-selection--single .select2-selection__rendered {
+    color: #e2e8f0 !important;
+    line-height: 38px !important;
+    padding-left: 12px !important;
+    font-size: 14px !important;
+}
+.select2-container--default .select2-selection--single .select2-selection__arrow {
+    height: 38px !important;
+}
+.select2-container--default .select2-selection--single .select2-selection__placeholder {
+    color: #94a3b8 !important;
+}
+.select2-dropdown {
+    background-color: #0f172a !important;
+    border: 1px solid #475569 !important;
+    color: #e2e8f0 !important;
+}
+.select2-search--dropdown .select2-search__field {
+    background-color: #1e293b !important;
+    color: #ffffff !important;
+    border: 1px solid #475569 !important;
+    border-radius: 6px !important;
+    padding: 6px 10px !important;
+}
+.select2-results__option {
+    color: #e2e8f0 !important;
+    font-size: 13px !important;
+}
+.select2-results__option--highlighted[aria-selected] {
+    background-color: #2563eb !important;
+    color: #ffffff !important;
+}
+</style>
+
 @php
     $esEdicion = !empty($emisor);
     $actionUrl = $esEdicion
@@ -9,7 +62,7 @@
     $muniInicialVal = str_pad((string)old('municipio', $emisor['municipio'] ?? '23'), 2, '0', STR_PAD_LEFT);
 @endphp
 
-<div class="form-container" style="max-width: 1080px !important; margin: 20px auto !important;">
+<div class="form-container emisor-form-wrap" style="max-width: 1080px !important; margin: 20px auto !important;">
 
     <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 18px;">
         <h2 class="form-title" style="margin: 0;">
@@ -110,11 +163,11 @@
             </div>
         </div>
 
-        <div style="display: grid; grid-template-columns: 1.4fr 0.6fr 1.4fr; gap: 16px;">
+        <div style="display: grid; grid-template-columns: 1.5fr 0.65fr 1.35fr; gap: 18px;">
             <div class="form-group">
-                <label>Catálogo de Actividad Económica (Ayuda)</label>
+                <label>Buscar Actividad Económica (por código o nombre)</label>
                 <select id="select_giro_ayuda">
-                    <option value="">-- Seleccionar para autocompletar --</option>
+                    <option value="">-- Escriba código o descripción para buscar --</option>
                     @foreach($giros as $g)
                         <option value="{{ $g->codigo }}"
                                 data-desc="{{ $g->descripcion }}"
@@ -333,19 +386,30 @@
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
-    // Autocompletar código y descripción de actividad económica al elegir giro
+    // Autocompletar código y descripción de actividad económica (con buscador Select2)
     const selectGiro = document.getElementById('select_giro_ayuda');
     const codAct = document.getElementById('cod_actividad');
     const descAct = document.getElementById('desc_actividad');
 
-    if (selectGiro) {
-        selectGiro.addEventListener('change', function () {
-            const opt = this.options[this.selectedIndex];
-            if (opt && opt.value) {
-                codAct.value = opt.value;
-                descAct.value = opt.getAttribute('data-desc') || '';
-            }
+    function aplicarGiroSeleccionado() {
+        if (!selectGiro) return;
+        const opt = selectGiro.options[selectGiro.selectedIndex];
+        if (opt && opt.value) {
+            codAct.value = opt.value;
+            descAct.value = opt.getAttribute('data-desc') || '';
+        }
+    }
+
+    if (typeof jQuery !== 'undefined' && jQuery.fn.select2 && selectGiro) {
+        jQuery('#select_giro_ayuda').select2({
+            placeholder: '-- Escriba código o descripción para buscar --',
+            allowClear: true,
+            width: '100%'
+        }).on('select2:select change', function () {
+            aplicarGiroSeleccionado();
         });
+    } else if (selectGiro) {
+        selectGiro.addEventListener('change', aplicarGiroSeleccionado);
     }
 
     // Copiar NIT al Usuario API MH automáticamente si está vacío
