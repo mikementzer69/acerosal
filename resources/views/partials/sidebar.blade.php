@@ -149,6 +149,7 @@
             $enIva = request()->is('iva/*');
             $enIvaReportes = request()->is('iva/reportes*');
             $enIvaCorrelativos = request()->is('iva/correlativos*');
+            $enIvaEmisores = request()->is('iva/emisores*');
         @endphp
         <li class="sidebar-section">
             <button class="sidebar-item" onclick="toggleSubmenu('ivaMenu')">
@@ -182,6 +183,15 @@
                     <a href="{{ route('iva.correlativos.index') }}"
                        style="{{ $enIvaCorrelativos ? 'background: #2563eb; color: #fff; font-weight: 700;' : '' }}">
                         <i class="fa-solid fa-list-ol"></i> Correlativos DTE
+                    </a>
+                </li>
+                @endif
+
+                @if(auth()->check() && auth()->user()->id_rol == 1)
+                <li>
+                    <a href="{{ route('iva.emisores.index') }}"
+                       style="{{ $enIvaEmisores ? 'background: #2563eb; color: #fff; font-weight: 700;' : '' }}">
+                        <i class="fa-solid fa-building-shield"></i> Emisores DTE
                     </a>
                 </li>
                 @endif

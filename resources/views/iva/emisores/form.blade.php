@@ -1,0 +1,407 @@
+@extends('layouts.app')
+
+@section('content')
+@php
+    $esEdicion = !empty($emisor);
+    $actionUrl = $esEdicion
+        ? route('iva.emisores.update', $emisor['id'])
+        : route('iva.emisores.store');
+    $muniInicialVal = str_pad((string)old('municipio', $emisor['municipio'] ?? '23'), 2, '0', STR_PAD_LEFT);
+@endphp
+
+<div class="form-container" style="max-width: 1080px !important; margin: 20px auto !important;">
+
+    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 18px;">
+        <h2 class="form-title" style="margin: 0;">
+            <i class="fa-solid fa-building-shield"></i>
+            {{ $esEdicion ? 'Editar Emisor DTE' : 'Registrar Nuevo Emisor DTE' }}
+        </h2>
+        <a href="{{ route('iva.emisores.index') }}" class="btn-secondary" style="font-size: 13px;">
+            <i class="fa-solid fa-arrow-left"></i> Volver al Listado
+        </a>
+    </div>
+
+    {{-- ALERTAS --}}
+    @if(session('error'))
+        <div style="background: #7f1d1d; color: #fecaca; border: 1px solid #dc2626; padding: 12px 16px; border-radius: 8px; margin-bottom: 18px; font-size: 13px;">
+            <i class="fa-solid fa-triangle-exclamation"></i> {{ session('error') }}
+        </div>
+    @endif
+
+    @if($errors->any())
+        <div style="background: #7f1d1d; color: #fecaca; border: 1px solid #dc2626; padding: 12px 16px; border-radius: 8px; margin-bottom: 18px; font-size: 13px;">
+            <strong><i class="fa-solid fa-triangle-exclamation"></i> Corrija los siguientes campos:</strong>
+            <ul style="margin: 6px 0 0 18px; padding: 0;">
+                @foreach($errors->all() as $err)
+                    <li>{{ $err }}</li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
+
+    <form method="POST" action="{{ $actionUrl }}" enctype="multipart/form-data" class="erp-form">
+        @csrf
+        @if($esEdicion)
+            @method('PUT')
+        @endif
+
+        {{-- SECCIÓN 1: EMPRESA E IDENTIFICACIÓN FISCAL --}}
+        <h4>1. Empresa e Identificación Fiscal (Ministerio de Hacienda)</h4>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px;">
+            <div class="form-group">
+                <label>Empresa en ERP *</label>
+                <select name="id_empresa" required>
+                    <option value="">-- Seleccione Empresa --</option>
+                    @foreach($empresas as $emp)
+                        <option value="{{ $emp->id_empresa }}"
+                            {{ (string)old('id_empresa', $emisor['id_empresa'] ?? '') === (string)$emp->id_empresa ? 'selected' : '' }}>
+                            #{{ $emp->id_empresa }} — {{ $emp->nombre }} ({{ $emp->razon_social }})
+                        </option>
+                    @endforeach
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label>NIT (14 dígitos sin guiones) *</label>
+                <input type="text"
+                       id="input_nit"
+                       name="nit"
+                       value="{{ old('nit', $emisor['nit'] ?? '') }}"
+                       placeholder="06140302870017"
+                       maxlength="17"
+                       required>
+            </div>
+
+            <div class="form-group">
+                <label>NRC (sin guion) *</label>
+                <input type="text"
+                       name="nrc"
+                       value="{{ old('nrc', $emisor['nrc'] ?? '') }}"
+                       placeholder="1776516"
+                       maxlength="12"
+                       required>
+            </div>
+
+            <div class="form-group">
+                <label>Estado</label>
+                <select name="activo">
+                    <option value="1" {{ old('activo', ($emisor['activo'] ?? true) ? '1' : '0') == '1' ? 'selected' : '' }}>Activo</option>
+                    <option value="0" {{ old('activo', ($emisor['activo'] ?? true) ? '1' : '0') == '0' ? 'selected' : '' }}>Inactivo</option>
+                </select>
+            </div>
+        </div>
+
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px;">
+            <div class="form-group">
+                <label>Nombre / Razón Social *</label>
+                <input type="text"
+                       name="nombre_razon_social"
+                       value="{{ old('nombre_razon_social', $emisor['nombre_razon_social'] ?? '') }}"
+                       placeholder="ACEROSAL S.A. DE C.V."
+                       required>
+            </div>
+
+            <div class="form-group">
+                <label>Nombre Comercial</label>
+                <input type="text"
+                       name="nombre_comercial"
+                       value="{{ old('nombre_comercial', $emisor['nombre_comercial'] ?? '') }}"
+                       placeholder="ACEROSAL">
+            </div>
+        </div>
+
+        <div style="display: grid; grid-template-columns: 1.4fr 0.6fr 1.4fr; gap: 16px;">
+            <div class="form-group">
+                <label>Catálogo de Actividad Económica (Ayuda)</label>
+                <select id="select_giro_ayuda">
+                    <option value="">-- Seleccionar para autocompletar --</option>
+                    @foreach($giros as $g)
+                        <option value="{{ $g->codigo }}"
+                                data-desc="{{ $g->descripcion }}"
+                                {{ old('cod_actividad', $emisor['cod_actividad'] ?? '') == $g->codigo ? 'selected' : '' }}>
+                            {{ $g->codigo }} — {{ $g->descripcion }}
+                        </option>
+                    @endforeach
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label>Código Actividad *</label>
+                <input type="text"
+                       id="cod_actividad"
+                       name="cod_actividad"
+                       value="{{ old('cod_actividad', $emisor['cod_actividad'] ?? '') }}"
+                       placeholder="46631"
+                       required>
+            </div>
+
+            <div class="form-group">
+                <label>Descripción Actividad Económica *</label>
+                <input type="text"
+                       id="desc_actividad"
+                       name="desc_actividad"
+                       value="{{ old('desc_actividad', $emisor['desc_actividad'] ?? '') }}"
+                       placeholder="Venta al por mayor de materiales..."
+                       required>
+            </div>
+        </div>
+
+        <hr>
+
+        {{-- SECCIÓN 2: UBICACIÓN, CONTACTO Y ESTABLECIMIENTO --}}
+        <h4>2. Ubicación, Contacto y Códigos de Establecimiento</h4>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 16px;">
+            <div class="form-group">
+                <label>Departamento (CAT-012) *</label>
+                @php $deptoVal = str_pad((string)old('departamento', $emisor['departamento'] ?? '06'), 2, '0', STR_PAD_LEFT); @endphp
+                <select id="select_depto" name="departamento" required>
+                    @foreach($departamentos as $d)
+                        @php
+                            $codD = str_pad((string)$d->depto_codigodte, 2, '0', STR_PAD_LEFT);
+                            $deptoKey = (int)$d->depto_codigodte == 0 ? 17 : (int)$d->depto_codigodte;
+                        @endphp
+                        <option value="{{ $codD }}" data-depto-id="{{ $deptoKey }}" {{ $deptoVal === $codD ? 'selected' : '' }}>
+                            {{ $codD }} — {{ $d->depto_nombre }}
+                        </option>
+                    @endforeach
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label>Municipio (CAT-013) *</label>
+                <select id="select_muni" name="municipio" required></select>
+            </div>
+
+            <div class="form-group">
+                <label>Teléfono *</label>
+                <input type="text"
+                       name="telefono"
+                       value="{{ old('telefono', $emisor['telefono'] ?? '') }}"
+                       placeholder="2222-0000"
+                       required>
+            </div>
+
+            <div class="form-group">
+                <label>Correo Electrónico Emisor *</label>
+                <input type="email"
+                       name="correo"
+                       value="{{ old('correo', $emisor['correo'] ?? '') }}"
+                       placeholder="facturacion@empresa.com"
+                       required>
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label>Dirección Complemento *</label>
+            <input type="text"
+                   name="direccion_complemento"
+                   value="{{ old('direccion_complemento', $emisor['direccion_complemento'] ?? '') }}"
+                   placeholder="Dirección registrada en Hacienda"
+                   required>
+        </div>
+
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px;">
+            <div class="form-group">
+                <label>Tipo Establecimiento *</label>
+                @php $tipoEst = old('tipo_establecimiento', $emisor['tipo_establecimiento'] ?? '02'); @endphp
+                <select name="tipo_establecimiento" required>
+                    @foreach($tiposEstablecimiento as $cod => $lbl)
+                        <option value="{{ $cod }}" {{ $tipoEst === $cod ? 'selected' : '' }}>{{ $lbl }}</option>
+                    @endforeach
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label>Cód. Establecimiento Local *</label>
+                <input type="text"
+                       name="cod_establecimiento_local"
+                       value="{{ old('cod_establecimiento_local', $emisor['cod_establecimiento_local'] ?? 'M001') }}"
+                       maxlength="4"
+                       style="text-transform: uppercase; font-family: monospace;"
+                       required>
+            </div>
+
+            <div class="form-group">
+                <label>Cód. Punto Venta Local *</label>
+                <input type="text"
+                       name="cod_punto_venta_local"
+                       value="{{ old('cod_punto_venta_local', $emisor['cod_punto_venta_local'] ?? 'P001') }}"
+                       maxlength="4"
+                       style="text-transform: uppercase; font-family: monospace;"
+                       required>
+            </div>
+
+            <div class="form-group">
+                <label>Cód. Establecimiento MH (Opcional)</label>
+                <input type="text"
+                       name="cod_establecimiento_mh"
+                       value="{{ old('cod_establecimiento_mh', $emisor['cod_establecimiento_mh'] ?? '') }}"
+                       maxlength="4"
+                       placeholder="Dejar vacío si es null"
+                       style="text-transform: uppercase; font-family: monospace;">
+            </div>
+
+            <div class="form-group">
+                <label>Cód. Punto Venta MH (Opcional)</label>
+                <input type="text"
+                       name="cod_punto_venta_mh"
+                       value="{{ old('cod_punto_venta_mh', $emisor['cod_punto_venta_mh'] ?? '') }}"
+                       maxlength="4"
+                       placeholder="Dejar vacío si es null"
+                       style="text-transform: uppercase; font-family: monospace;">
+            </div>
+        </div>
+
+        <hr>
+
+        {{-- SECCIÓN 3: AMBIENTE, CREDENCIALES API MH Y CERTIFICADO .CRT --}}
+        <h4>3. Ambiente, Credenciales API de Hacienda y Certificado Digital (.crt)</h4>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px;">
+            <div class="form-group">
+                <label>Ambiente Ministerio de Hacienda *</label>
+                @php $amb = old('ambiente', $emisor['ambiente'] ?? '00'); @endphp
+                <select name="ambiente" required>
+                    <option value="00" {{ $amb === '00' ? 'selected' : '' }}>00 — Pruebas (Sandbox / apitest)</option>
+                    <option value="01" {{ $amb === '01' ? 'selected' : '' }}>01 — Producción (api.dtes.mh.gob.sv)</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label>Usuario API MH (NIT sin guiones) *</label>
+                <input type="text"
+                       id="input_mh_user"
+                       name="mh_user"
+                       value="{{ old('mh_user', $emisor['mh_user'] ?? '') }}"
+                       placeholder="Igual al NIT de 14 dígitos"
+                       required>
+            </div>
+
+            <div class="form-group">
+                <label>
+                    Contraseña API Hacienda (mh_password)
+                    @if($esEdicion && !empty($emisor['tiene_mh_password']))
+                        <span style="color: #4ade80; font-size: 11px;">(Configurada ✓)</span>
+                    @endif
+                </label>
+                <input type="password"
+                       name="mh_password"
+                       autocomplete="new-password"
+                       placeholder="{{ $esEdicion ? 'Dejar vacío para mantener la actual' : 'Clave API generada en MH' }}">
+            </div>
+        </div>
+
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin-top: 6px;">
+            <div class="form-group">
+                <label>
+                    Archivo Certificado Digital (.crt XML de Hacienda)
+                    @if($esEdicion && !empty($emisor['tiene_certificado_archivo']))
+                        <span style="color: #4ade80; font-size: 11px;">(Cargado: {{ $emisor['certificado_archivo_nombre'] }} ✓)</span>
+                    @endif
+                </label>
+                <input type="file"
+                       name="certificado_crt"
+                       accept=".crt,.xml"
+                       style="padding: 7px;">
+                <small style="display: block; color: #94a3b8; font-size: 11px; margin-top: 4px;">
+                    Se guarda de forma privada en <code>storage/app/certificates/{NIT}.crt</code> (fuera de Git y fuera de <code>public/</code>).
+                </small>
+            </div>
+
+            <div class="form-group">
+                <label>
+                    Contraseña Privada del Certificado (passwordPri)
+                    @if($esEdicion && !empty($emisor['tiene_certificate_password']))
+                        <span style="color: #4ade80; font-size: 11px;">(Configurada ✓)</span>
+                    @endif
+                </label>
+                <input type="password"
+                       name="certificate_password"
+                       autocomplete="new-password"
+                       placeholder="{{ $esEdicion ? 'Dejar vacío para mantener la actual' : 'Clave Privada del .crt' }}">
+            </div>
+        </div>
+
+        <div class="form-actions" style="margin-top: 24px;">
+            <button type="submit" class="btn-primary" style="display: inline-flex; align-items: center; gap: 7px;">
+                <i class="fa-solid fa-floppy-disk"></i>
+                {{ $esEdicion ? 'Guardar Cambios del Emisor' : 'Crear Emisor DTE' }}
+            </button>
+            <a href="{{ route('iva.emisores.index') }}" class="btn-secondary">Cancelar</a>
+        </div>
+    </form>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    // Autocompletar código y descripción de actividad económica al elegir giro
+    const selectGiro = document.getElementById('select_giro_ayuda');
+    const codAct = document.getElementById('cod_actividad');
+    const descAct = document.getElementById('desc_actividad');
+
+    if (selectGiro) {
+        selectGiro.addEventListener('change', function () {
+            const opt = this.options[this.selectedIndex];
+            if (opt && opt.value) {
+                codAct.value = opt.value;
+                descAct.value = opt.getAttribute('data-desc') || '';
+            }
+        });
+    }
+
+    // Copiar NIT al Usuario API MH automáticamente si está vacío
+    const nitInput = document.getElementById('input_nit');
+    const mhUserInput = document.getElementById('input_mh_user');
+    if (nitInput && mhUserInput) {
+        nitInput.addEventListener('blur', function () {
+            const soloDigitos = (this.value || '').replace(/\D/g, '');
+            this.value = soloDigitos;
+            if (!mhUserInput.value.trim() && soloDigitos.length === 14) {
+                mhUserInput.value = soloDigitos;
+            }
+        });
+    }
+
+    // Cascada Departamento -> Municipio usando códigos DTE oficiales
+    const allMunicipios = @json($municipios ?? []);
+    const selectDepto = document.getElementById('select_depto');
+    const selectMuni  = document.getElementById('select_muni');
+    const muniInicial = @json($muniInicialVal);
+
+    function cargarMunicipios(muniSeleccionado) {
+        if (!selectDepto || !selectMuni) return;
+        const opt = selectDepto.options[selectDepto.selectedIndex];
+        const deptoId = opt ? opt.getAttribute('data-depto-id') : null;
+
+        selectMuni.innerHTML = '';
+        const filtrados = allMunicipios.filter(m => String(m.depto_id) === String(deptoId));
+
+        if (!filtrados.length) {
+            const defOpt = document.createElement('option');
+            defOpt.value = muniSeleccionado || '23';
+            defOpt.textContent = muniSeleccionado || '23';
+            defOpt.selected = true;
+            selectMuni.appendChild(defOpt);
+            return;
+        }
+
+        filtrados.forEach(m => {
+            const codM = String(m.muni_codigo || m.muni_codigodte || '').padStart(2, '0');
+            const o = document.createElement('option');
+            o.value = codM;
+            o.textContent = `${codM} — ${m.muni_nombre}`;
+            if (codM === muniSeleccionado) {
+                o.selected = true;
+            }
+            selectMuni.appendChild(o);
+        });
+    }
+
+    if (selectDepto) {
+        selectDepto.addEventListener('change', function () {
+            cargarMunicipios('');
+        });
+        cargarMunicipios(muniInicial);
+    }
+});
+</script>
+@endsection

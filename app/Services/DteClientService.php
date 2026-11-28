@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use GuzzleHttp\Client;
+use GuzzleHttp\Exception\RequestException;
 use Illuminate\Support\Facades\Log;
 
 class DteClientService
@@ -207,11 +208,130 @@ class DteClientService
                 ?? ['success' => false, 'message' => 'Respuesta inválida del servicio DTE.'];
         } catch (\Exception $e) {
             Log::error('DteClientService: Error al inicializar año de correlativos DTE: ' . $e->getMessage());
-            return [
-                'success' => false,
-                'message' => 'No se pudo inicializar el año de correlativos: ' . $e->getMessage(),
-            ];
+            return $this->extraerErrorHttp($e, 'No se pudo inicializar el año de correlativos');
         }
+    }
+
+    /**
+     * Lista todos los emisores DTE registrados en factura_electronica.
+     */
+    public function obtenerEmisores(): array
+    {
+        try {
+            $response = $this->http->get('emisores');
+            return json_decode($response->getBody()->getContents(), true)
+                ?? ['success' => false, 'message' => 'Respuesta inválida del servicio DTE.'];
+        } catch (\Exception $e) {
+            Log::error('DteClientService: Error al listar emisores DTE: ' . $e->getMessage());
+            return $this->extraerErrorHttp($e, 'No se pudo consultar los emisores DTE');
+        }
+    }
+
+    /**
+     * Obtiene el detalle seguro de un emisor DTE por ID.
+     */
+    public function obtenerEmisor(int $id): array
+    {
+        try {
+            $response = $this->http->get("emisores/{$id}");
+            return json_decode($response->getBody()->getContents(), true)
+                ?? ['success' => false, 'message' => 'Respuesta inválida del servicio DTE.'];
+        } catch (\Exception $e) {
+            Log::error("DteClientService: Error al consultar emisor DTE #{$id}: " . $e->getMessage());
+            return $this->extraerErrorHttp($e, 'No se pudo consultar el emisor DTE');
+        }
+    }
+
+    /**
+     * Crea un nuevo emisor DTE (incluyendo certificado .crt en base64 opcional).
+     */
+    public function crearEmisor(array $data): array
+    {
+        try {
+            $response = $this->http->post('emisores', ['json' => $data]);
+            return json_decode($response->getBody()->getContents(), true)
+                ?? ['success' => false, 'message' => 'Respuesta inválida del servicio DTE.'];
+        } catch (\Exception $e) {
+            Log::error('DteClientService: Error al crear emisor DTE: ' . $e->getMessage());
+            return $this->extraerErrorHttp($e, 'No se pudo crear el emisor DTE');
+        }
+    }
+
+    /**
+     * Actualiza un emisor DTE existente.
+     */
+    public function actualizarEmisor(int $id, array $data): array
+    {
+        try {
+            $response = $this->http->put("emisores/{$id}", ['json' => $data]);
+            return json_decode($response->getBody()->getContents(), true)
+                ?? ['success' => false, 'message' => 'Respuesta inválida del servicio DTE.'];
+        } catch (\Exception $e) {
+            Log::error("DteClientService: Error al actualizar emisor DTE #{$id}: " . $e->getMessage());
+            return $this->extraerErrorHttp($e, 'No se pudo actualizar el emisor DTE');
+        }
+    }
+
+    /**
+     * Prueba el certificado .crt (firma RS512) y la autenticación real con Hacienda para un emisor.
+     */
+    public function probarEmisor(int $id): array
+    {
+        try {
+            $response = $this->http->post("emisores/{$id}/probar", [
+                'timeout' => 25.0,
+            ]);
+            return json_decode($response->getBody()->getContents(), true)
+                ?? ['success' => false, 'message' => 'Respuesta inválida del servicio DTE.'];
+        } catch (\Exception $e) {
+            Log::error("DteClientService: Error al probar emisor DTE #{$id}: " . $e->getMessage());
+            return $this->extraerErrorHttp($e, 'Error al ejecutar la prueba de conexión con Hacienda');
+        }
+    }
+
+    /**
+     * Limpia el token en caché de un emisor DTE.
+     */
+    public function limpiarTokenEmisor(int $id): array
+    {
+        try {
+            $response = $this->http->post("emisores/{$id}/limpiar-token");
+            return json_decode($response->getBody()->getContents(), true)
+                ?? ['success' => false, 'message' => 'Respuesta inválida del servicio DTE.'];
+        } catch (\Exception $e) {
+            Log::error("DteClientService: Error al limpiar token del emisor #{$id}: " . $e->getMessage());
+            return $this->extraerErrorHttp($e, 'No se pudo limpiar el token del emisor');
+        }
+    }
+
+    protected function extraerErrorHttp(\Exception $e, string $prefijo): array
+    {
+        if ($e instanceof RequestException && $e->hasResponse()) {
+            $raw = (string)$e->getResponse()->getBody()->getContents();
+            $decoded = json_decode($raw, true);
+            if (is_array($decoded)) {
+                $msg = $decoded['message'] ?? '';
+                if (!empty($decoded['errors']) && is_array($decoded['errors'])) {
+                    $firstErrors = [];
+                    foreach ($decoded['errors'] as $errs) {
+                        foreach ((array)$errs as $errTxt) {
+                            $firstErrors[] = $errTxt;
+                        }
+                    }
+                    if (!empty($firstErrors)) {
+                        $msg = implode(' | ', $firstErrors);
+                    }
+                }
+                if ($msg !== '') {
+                    return ['success' => false, 'message' => $msg];
+                }
+            }
+        }
+
+        return [
+            'success' => false,
+            'message' => "{$prefijo}: " . $e->getMessage(),
+        ];
     }
 
     /**

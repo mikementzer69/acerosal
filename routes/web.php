@@ -3,6 +3,7 @@
 
 use App\Http\Controllers\ClienteController;
 use App\Http\Controllers\Iva\CorrelativoDteController;
+use App\Http\Controllers\Iva\EmisorDteController;
 use App\Http\Controllers\Iva\ReporteVentasDiariasController;
 use App\Http\Controllers\Inventario\OrdenDespachoController;
 use App\Http\Controllers\Inventario\InventarioInicialController;
@@ -438,6 +439,17 @@ Route::prefix('iva/correlativos')->name('iva.correlativos.')->group(function () 
         ->name('update');
     Route::post('/inicializar-anio', [CorrelativoDteController::class, 'inicializarAnio'])
         ->name('inicializar_anio');
+});
+
+// Mantenimiento de Emisores DTE (solo Administrador)
+Route::middleware(['auth.custom', 'admin'])->prefix('iva/emisores')->name('iva.emisores.')->group(function () {
+    Route::get('/', [EmisorDteController::class, 'index'])->name('index');
+    Route::get('/crear', [EmisorDteController::class, 'create'])->name('create');
+    Route::post('/', [EmisorDteController::class, 'store'])->name('store');
+    Route::get('/{id}/editar', [EmisorDteController::class, 'edit'])->name('edit');
+    Route::put('/{id}', [EmisorDteController::class, 'update'])->name('update');
+    Route::post('/{id}/probar', [EmisorDteController::class, 'probar'])->name('probar');
+    Route::post('/{id}/limpiar-token', [EmisorDteController::class, 'limpiarToken'])->name('limpiar_token');
 });
 
 Route::get(
