@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Iva;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Iva\GuardarEmisorDteRequest;
 use App\Services\DteClientService;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class EmisorDteController extends Controller
@@ -67,7 +68,7 @@ class EmisorDteController extends Controller
         }
 
         return back()
-            ->withInput($request->except(['mh_password', 'certificate_password']))
+            ->withInput($request->except(['mh_password', 'certificate_password', 'mail_password']))
             ->with('error', $respuesta['message'] ?? 'No se pudo crear el emisor DTE.');
     }
 
@@ -104,7 +105,7 @@ class EmisorDteController extends Controller
         }
 
         return back()
-            ->withInput($request->except(['mh_password', 'certificate_password']))
+            ->withInput($request->except(['mh_password', 'certificate_password', 'mail_password']))
             ->with('error', $respuesta['message'] ?? 'No se pudo actualizar el emisor DTE.');
     }
 
@@ -114,6 +115,20 @@ class EmisorDteController extends Controller
     public function probar(int $id)
     {
         $respuesta = $this->dteClient->probarEmisor($id);
+
+        return response()->json($respuesta);
+    }
+
+    /**
+     * Envía un correo de prueba usando el SMTP propio del emisor (JSON para modal).
+     */
+    public function probarCorreo(Request $request, int $id)
+    {
+        $validated = $request->validate([
+            'correo_destino' => ['nullable', 'email', 'max:150'],
+        ]);
+
+        $respuesta = $this->dteClient->probarCorreoEmisor($id, $validated['correo_destino'] ?? null);
 
         return response()->json($respuesta);
     }

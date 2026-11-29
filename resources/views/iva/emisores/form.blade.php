@@ -374,6 +374,85 @@
             </div>
         </div>
 
+        <hr>
+
+        {{-- SECCIÓN 4: CORREO CORPORATIVO SALIENTE (SMTP POR EMISOR) --}}
+        <h4>4. Correo Saliente Corporativo (SMTP propio por Emisor — Opcional)</h4>
+        <div style="background: #0f172a; border: 1px solid #334155; color: #94a3b8; padding: 10px 14px; border-radius: 6px; font-size: 12px; margin-bottom: 14px;">
+            <i class="fa-solid fa-envelope-circle-check" style="color: #38bdf8;"></i>
+            Si configura estos datos, los DTE (PDF + JSON) de esta empresa se enviarán desde su propio correo corporativo. Si se dejan vacíos, el sistema usará el SMTP global del <code>.env</code> como respaldo.
+        </div>
+
+        <div style="display: grid; grid-template-columns: 1.5fr 0.7fr 0.8fr; gap: 16px;">
+            <div class="form-group">
+                <label>Servidor SMTP (Host)</label>
+                <input type="text"
+                       name="mail_host"
+                       value="{{ old('mail_host', $emisor['mail_host'] ?? '') }}"
+                       placeholder="Ej: smtp.gmail.com, smtp.office365.com o mail.empresa.com">
+            </div>
+
+            <div class="form-group">
+                <label>Puerto SMTP</label>
+                <input type="number"
+                       name="mail_port"
+                       value="{{ old('mail_port', $emisor['mail_port'] ?? '') }}"
+                       placeholder="587 ó 465"
+                       min="1"
+                       max="65535">
+            </div>
+
+            <div class="form-group">
+                <label>Cifrado</label>
+                @php $encVal = strtolower((string)old('mail_encryption', $emisor['mail_encryption'] ?? 'tls')); @endphp
+                <select name="mail_encryption">
+                    <option value="tls" {{ $encVal === 'tls' ? 'selected' : '' }}>TLS (STARTTLS — Puerto 587)</option>
+                    <option value="ssl" {{ $encVal === 'ssl' ? 'selected' : '' }}>SSL (SMTPS — Puerto 465)</option>
+                </select>
+            </div>
+        </div>
+
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px;">
+            <div class="form-group">
+                <label>Usuario SMTP (Correo de autenticación)</label>
+                <input type="text"
+                       name="mail_username"
+                       value="{{ old('mail_username', $emisor['mail_username'] ?? '') }}"
+                       placeholder="facturacion@empresa.com">
+            </div>
+
+            <div class="form-group">
+                <label>
+                    Contraseña SMTP / Clave de Aplicación
+                    @if($esEdicion && !empty($emisor['tiene_mail_password']))
+                        <span style="color: #4ade80; font-size: 11px;">(Configurada ✓)</span>
+                    @endif
+                </label>
+                <input type="password"
+                       name="mail_password"
+                       autocomplete="new-password"
+                       placeholder="{{ $esEdicion ? 'Dejar vacío para mantener la actual' : 'Clave SMTP o App Password' }}">
+            </div>
+        </div>
+
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px;">
+            <div class="form-group">
+                <label>Correo Remitente (From Address)</label>
+                <input type="email"
+                       name="mail_from_address"
+                       value="{{ old('mail_from_address', $emisor['mail_from_address'] ?? '') }}"
+                       placeholder="facturacion@empresa.com (si vacío usa Usuario SMTP)">
+            </div>
+
+            <div class="form-group">
+                <label>Nombre Visible del Remitente (From Name)</label>
+                <input type="text"
+                       name="mail_from_name"
+                       value="{{ old('mail_from_name', $emisor['mail_from_name'] ?? '') }}"
+                       placeholder="Ej: ACEROSAL — Facturación Electrónica">
+            </div>
+        </div>
+
         <div class="form-actions" style="margin-top: 24px;">
             <button type="submit" class="btn-primary" style="display: inline-flex; align-items: center; gap: 7px;">
                 <i class="fa-solid fa-floppy-disk"></i>

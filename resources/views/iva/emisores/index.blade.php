@@ -116,6 +116,10 @@
                                 <span style="padding: 1px 6px; border-radius: 4px; {{ $e['tiene_certificate_password'] ? 'background: #064e3b; color: #a7f3d0;' : 'background: #7f1d1d; color: #fecaca;' }}">
                                     Privada {{ $e['tiene_certificate_password'] ? '✓' : '✗' }}
                                 </span>
+                                <span style="padding: 1px 6px; border-radius: 4px; {{ !empty($e['tiene_smtp_propio']) ? 'background: #1e3a8a; color: #93c5fd;' : 'background: #334155; color: #cbd5e1;' }}"
+                                      title="{{ !empty($e['tiene_smtp_propio']) ? ($e['mail_username'] . ' via ' . $e['mail_host']) : 'Usando SMTP de respaldo (.env)' }}">
+                                    {{ !empty($e['tiene_smtp_propio']) ? 'SMTP Propio ✓' : 'SMTP .env' }}
+                                </span>
                             </div>
                         </td>
                         <td style="text-align: center; font-size: 11px;">
@@ -134,6 +138,14 @@
                                         title="Verificar .crt (RS512) y probar autenticación real contra Hacienda sin emitir DTE"
                                         onclick="probarEmisor({{ $e['id'] }}, '{{ addslashes($e['nombre_razon_social']) }}', '{{ $e['ambiente'] }}')">
                                     <i class="fa-solid fa-plug-circle-check"></i>&nbsp;Probar MH
+                                </button>
+
+                                <button type="button"
+                                        class="btn-table"
+                                        style="background: #7c3aed; border: none; cursor: pointer;"
+                                        title="Enviar correo de prueba con el SMTP de este emisor"
+                                        onclick="probarCorreoEmisor({{ $e['id'] }}, '{{ addslashes($e['nombre_razon_social']) }}', '{{ addslashes($e['correo'] ?? '') }}')">
+                                    <i class="fa-solid fa-envelope-circle-check"></i>
                                 </button>
 
                                 <a href="{{ route('iva.emisores.edit', $e['id']) }}"
@@ -234,6 +246,63 @@ function probarEmisor(id, nombre, ambiente) {
             text: err.message || 'No se pudo ejecutar la prueba.',
             confirmButtonText: 'Cerrar'
         });
+    });
+}
+
+function probarCorreoEmisor(id, nombre, correoDefault) {
+    Swal.fire({
+        title: `Probar Correo SMTP — ${nombre}`,
+        input: 'email',
+        inputLabel: 'Correo de destino para recibir el mensaje de prueba:',
+        inputValue: correoDefault || '',
+        inputPlaceholder: 'correo@ejemplo.com',
+        showCancelButton: true,
+        confirmButtonText: '<i class="fa-solid fa-paper-plane"></i> Enviar Prueba',
+        cancelButtonText: 'Cancelar',
+        confirmButtonColor: '#7c3aed',
+        showLoaderOnConfirm: true,
+        preConfirm: (email) => {
+            if (!email) {
+                Swal.showValidationMessage('Ingrese un correo de destino válido.');
+                return false;
+            }
+            return fetch(`{{ url('/iva/emisores') }}/${id}/probar-correo`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
+                },
+                body: JSON.stringify({ correo_destino: email })
+            })
+            .then(async r => {
+                const data = await r.json();
+                if (!r.ok || !data.success) {
+                    throw new Error(data.message || 'No se pudo enviar el correo de prueba.');
+                }
+                return data;
+            })
+            .catch(err => {
+                Swal.showValidationMessage(`Error: ${err.message}`);
+            });
+        },
+        allowOutsideClick: () => !Swal.isLoading()
+    }).then(result => {
+        if (result.isConfirmed && result.value) {
+            const d = result.value;
+            Swal.fire({
+                title: '¡Correo de Prueba Enviado!',
+                icon: 'success',
+                html: `
+                    <div style="text-align: left; font-size: 13px; line-height: 1.6;">
+                        <div>${d.message}</div>
+                        ${d.from ? `<div style="margin-top: 8px;"><strong>Remitente:</strong> <code>${d.from}</code></div>` : ''}
+                        ${d.servidor ? `<div><strong>Servidor:</strong> <code>${d.servidor}</code></div>` : ''}
+                    </div>
+                `,
+                confirmButtonText: 'Aceptar'
+            });
+        }
     });
 }
 </script>

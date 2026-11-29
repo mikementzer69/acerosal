@@ -449,6 +449,7 @@ Route::middleware(['auth.custom', 'admin'])->prefix('iva/emisores')->name('iva.e
     Route::get('/{id}/editar', [EmisorDteController::class, 'edit'])->name('edit');
     Route::put('/{id}', [EmisorDteController::class, 'update'])->name('update');
     Route::post('/{id}/probar', [EmisorDteController::class, 'probar'])->name('probar');
+    Route::post('/{id}/probar-correo', [EmisorDteController::class, 'probarCorreo'])->name('probar_correo');
     Route::post('/{id}/limpiar-token', [EmisorDteController::class, 'limpiarToken'])->name('limpiar_token');
 });
 

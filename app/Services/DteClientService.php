@@ -304,6 +304,27 @@ class DteClientService
         }
     }
 
+    /**
+     * Envía un correo de prueba usando el SMTP configurado en el emisor (o el .env de respaldo).
+     */
+    public function probarCorreoEmisor(int $id, ?string $correoDestino = null): array
+    {
+        try {
+            $response = $this->http->post("emisores/{$id}/probar-correo", [
+                'timeout' => 25.0,
+                'json'    => array_filter([
+                    'correo_destino' => $correoDestino,
+                ], fn($v) => $v !== null && $v !== ''),
+            ]);
+
+            return json_decode($response->getBody()->getContents(), true)
+                ?? ['success' => false, 'message' => 'Respuesta inválida del servicio DTE.'];
+        } catch (\Exception $e) {
+            Log::error("DteClientService: Error al probar correo del emisor #{$id}: " . $e->getMessage());
+            return $this->extraerErrorHttp($e, 'No se pudo enviar el correo de prueba');
+        }
+    }
+
     protected function extraerErrorHttp(\Exception $e, string $prefijo): array
     {
         if ($e instanceof RequestException && $e->hasResponse()) {
