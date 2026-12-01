@@ -45,6 +45,45 @@
     color: #ffffff !important;
 }
 
+/* Badges de inventario en Select2 de Productos */
+.prod-opt-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+}
+.prod-opt-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.prod-opt-sin-stock {
+    color: #94a3b8;
+}
+.badge-sin-stock {
+    background-color: #dc2626;
+    color: #ffffff;
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+    letter-spacing: 0.4px;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+.badge-con-stock {
+    background-color: #14532d;
+    color: #86efac;
+    border: 1px solid #22c55e;
+    font-size: 10px;
+    font-weight: 600;
+    padding: 1px 8px;
+    border-radius: 999px;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
 /* Placeholders legibles */
 ::placeholder {
     color: #94a3b8 !important;
@@ -434,6 +473,7 @@ document.getElementById('familia').addEventListener('change', function () {
         productoSelect.innerHTML = '<option value="">Seleccione producto</option>';
         productoSelect.disabled = true;
         productosLocal = [];
+        actualizarSelect2Producto();
         actualizarPrecioDesdeFamilia();
         return;
     }
@@ -442,6 +482,7 @@ document.getElementById('familia').addEventListener('change', function () {
 
     productoSelect.innerHTML = '<option value="">Cargando productos...</option>';
     productoSelect.disabled = true;
+    actualizarSelect2Producto();
 
     fetch(`/inventario/productos-por-familia/${idFamilia}`)
         .then(res => res.json())
@@ -449,44 +490,94 @@ document.getElementById('familia').addEventListener('change', function () {
             productosLocal = data; // Guardamos los datos originales
             renderizarProductos(data); // Llamamos a la función que dibuja el select
             productoSelect.disabled = false;
+            actualizarSelect2Producto();
         });
 });
 
-// FUNCIÓN PARA FILTRAR Y DIBUJAR LOS PRODUCTOS
+function formatoOpcionProducto(option) {
+    if (!option.id) return option.text;
+    const el = option.element;
+    if (!el) return option.text;
+
+    const tieneStock = el.getAttribute('data-tiene-stock') === '1';
+    const metrosDisp = parseFloat(el.getAttribute('data-metros-disp')) || 0;
+
+    const badge = tieneStock
+        ? `<span class="badge-con-stock">● ${metrosDisp.toFixed(2)} m</span>`
+        : `<span class="badge-sin-stock">SIN INVENTARIO</span>`;
+
+    const clsTexto = tieneStock ? 'prod-opt-text' : 'prod-opt-text prod-opt-sin-stock';
+    return $(`<div class="prod-opt-row"><span class="${clsTexto}"></span>${badge}</div>`).each(function() {
+        $(this).find('span').first().text(option.text);
+    });
+}
+
+function actualizarSelect2Producto() {
+    const $sel = $('#producto');
+    if ($sel.hasClass('select2-hidden-accessible')) {
+        $sel.select2('destroy');
+    }
+    $sel.select2({
+        width: '100%',
+        templateResult: formatoOpcionProducto,
+        templateSelection: formatoOpcionProducto,
+        language: {
+            noResults: function() { return 'No se encontraron productos'; }
+        }
+    });
+}
+
+// FUNCIÓN PARA FILTRAR Y DIBUJAR LOS PRODUCTOS (orden natural alfabético/numérico)
 function renderizarProductos(lista) {
     const productoSelect = document.getElementById('producto');
     productoSelect.innerHTML = '<option value="">Seleccione producto (' + lista.length + ')</option>';
 
-    lista.forEach(p => {
+    const itemsFormateados = lista.map(p => {
         let mm = '';
         if (p.milimetros && p.milimetros !== '0') {
             const strMM = String(p.milimetros).trim();
-            // Si ya contiene 'mm' o 'MM', no duplicar la unidad
             mm = /mm/i.test(strMM) ? strMM : (strMM + ' mm');
         }
 
         let plg = '';
         if (p.pulgadas && p.pulgadas !== '-') {
             const strPlg = String(p.pulgadas).trim();
-            // Si ya contiene 'plg' o 'pulg', no duplicar
             plg = /plg|pulg/i.test(strPlg) ? strPlg : (strPlg + ' plg');
         }
 
         const peso = p.peso_lb_mts && parseFloat(p.peso_lb_mts) > 0 ? Number(p.peso_lb_mts) + ' lb/mts' : '';
-
         const partes = [mm, plg, peso].filter(Boolean);
-        const textoMostrar = partes.join(' | ');
+        const textoMostrar = partes.length > 0 ? partes.join(' | ') : (p.descripcion || p.codigo || '');
 
-        productoSelect.innerHTML += `
-            <option value="${p.id_producto}"
-                    data-codigo="${p.codigo || ''}"
-                    data-factor="${p.peso_lb_mts || 0}"
-                    data-tolerancia="${p.tolerancia || 0}"
-                    data-ubicacion="${p.nombre_ubicacion || ''}"
-                    data-precio="${p.precio_venta_sin_iva || 0}">
-                ${textoMostrar}
-            </option>`;
+        const metrosLotes = parseFloat(p.metros_disponibles) || 0;
+        const stockMetros = parseFloat(p.stock_metros) || 0;
+        const stockActual = parseInt(p.stock_actual) || 0;
+        const metrosReales = metrosLotes > 0 ? metrosLotes : stockMetros;
+        const tieneStock = (metrosLotes > 0 || stockMetros > 0 || stockActual > 0);
+
+        return { p, textoMostrar, metrosReales, tieneStock };
     });
+
+    // Orden alfabético/numérico natural (ej: 25 MM, 32 MM, ..., 100 MM, 120 MM)
+    itemsFormateados.sort((a, b) =>
+        a.textoMostrar.localeCompare(b.textoMostrar, 'es', { numeric: true, sensitivity: 'base' })
+    );
+
+    itemsFormateados.forEach(({ p, textoMostrar, metrosReales, tieneStock }) => {
+        const opt = document.createElement('option');
+        opt.value = p.id_producto;
+        opt.setAttribute('data-codigo', p.codigo || '');
+        opt.setAttribute('data-factor', p.peso_lb_mts || 0);
+        opt.setAttribute('data-tolerancia', p.tolerancia || 0);
+        opt.setAttribute('data-ubicacion', p.nombre_ubicacion || '');
+        opt.setAttribute('data-precio', p.precio_venta_sin_iva || 0);
+        opt.setAttribute('data-tiene-stock', tieneStock ? '1' : '0');
+        opt.setAttribute('data-metros-disp', metrosReales.toFixed(2));
+        opt.textContent = textoMostrar;
+        productoSelect.appendChild(opt);
+    });
+
+    actualizarSelect2Producto();
 }
 
 // LOGICA DE BUSQUEDA EN TIEMPO REAL
@@ -524,8 +615,8 @@ document.getElementById('buscar_mm').addEventListener('input', filtrarLocal);
 document.getElementById('buscar_plg').addEventListener('input', filtrarLocal);
 document.getElementById('buscar_codigo').addEventListener('input', filtrarLocal);
 
-// 2. Cambio de Producto -> Lotes
-document.getElementById('producto').addEventListener('change', function () {
+// 2. Cambio de Producto -> Lotes (compatible con Select2)
+$('#producto').on('change', function () {
     const idProducto = this.value;
     const loteSelect = document.getElementById('lote');
     loteSelect.innerHTML = '<option value="">Cargando lotes...</option>';
@@ -538,7 +629,10 @@ document.getElementById('producto').addEventListener('change', function () {
         // PRECIO YA NO SE TOMA DEL PRODUCTO, SINO DE LA FAMILIA
     }
 
-    if (!idProducto) return;
+    if (!idProducto) {
+        loteSelect.innerHTML = '<option value="">Seleccione lote</option>';
+        return;
+    }
 
     fetch(`/inventario/lotes-por-producto/${idProducto}`)
         .then(res => res.json())
@@ -938,6 +1032,7 @@ $(document).ready(function() {
         placeholder: '-- Buscar cliente por nombre --',
         allowClear: true
     });
+    actualizarSelect2Producto();
 });
 </script>
 

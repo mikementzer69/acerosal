@@ -369,17 +369,37 @@ public function productosPorFamilia($id_familia)
 {
     // 1. Usamos un try-catch para que si algo falla, nos diga QUÉ es en la consola
     try {
+        $idEmpresa = session('idEmpresa');
+
+        $lotesActivos = DB::table('lotes')
+            ->select('id_producto', DB::raw('SUM(cantidad_total_metros) as metros_lotes'))
+            ->where('id_empresa', $idEmpresa)
+            ->where('eliminado', 0)
+            ->where('cantidad_total_metros', '>', 0)
+            ->groupBy('id_producto');
+
         $productos = DB::table('productos as p')
             ->join('familias as f', 'p.id_familia', '=', 'f.id_familia')
-            // OJO: Si tu tabla de nombres de ubicación NO se llama 'ubicaciones',
-            // cambiá esa palabra aquí abajo:
             ->leftJoin('ubicaciones as u', 'p.id_ubicacion', '=', 'u.id_ubicacion')
+            ->leftJoinSub($lotesActivos, 'la', function ($join) {
+                $join->on('p.id_producto', '=', 'la.id_producto');
+            })
             ->where('p.id_familia', $id_familia)
-            ->where('p.id_empresa', session('idEmpresa'))
+            ->where('p.id_empresa', $idEmpresa)
             ->where('p.eliminado', 0)
-            ->select('p.*', 'f.nombre as familia_nombre', 'u.nombre as nombre_ubicacion')
-            ->orderBy('p.descripcion')
-            ->get();
+            ->select(
+                'p.*',
+                'f.nombre as familia_nombre',
+                'u.nombre as nombre_ubicacion',
+                DB::raw('COALESCE(la.metros_lotes, 0) as metros_disponibles')
+            )
+            ->get()
+            ->sort(function ($a, $b) {
+                $strA = trim(($a->milimetros ?: $a->descripcion) . ' ' . ($a->pulgadas ?? ''));
+                $strB = trim(($b->milimetros ?: $b->descripcion) . ' ' . ($b->pulgadas ?? ''));
+                return strnatcasecmp($strA, $strB);
+            })
+            ->values();
 
         return response()->json($productos);
     } catch (\Exception $e) {
