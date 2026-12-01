@@ -359,7 +359,12 @@ class OrdenDespachoController extends Controller
         ->where('id_empresa', session('idEmpresa'))
         ->findOrFail($id);
 
-        return view('inventario.despacho.show', compact('orden'));
+        $idEmpresa = $orden->id_empresa ?: (session('idEmpresa') ?: 1);
+        $empresa = DB::table('empresas')
+            ->where('id_empresa', $idEmpresa)
+            ->first();
+
+        return view('inventario.despacho.show', compact('orden', 'empresa'));
     }
 
     /**

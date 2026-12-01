@@ -281,14 +281,24 @@
 
 <div class="despacho-show-wrapper">
 
-    <h3 class="despacho-page-title">
-        @if($orden->estado === 'COTIZACION')
-            <i class="fa-solid fa-file-lines" style="color: #f59e0b;"></i>
-            <span>Cotización #{{ $orden->numero_orden }}</span>
-        @else
-            <i class="fa-solid fa-file-invoice" style="color: #2563eb;"></i>
-            <span>Orden de Despacho #{{ $orden->numero_orden }}</span>
-        @endif
+    @php
+        $nombreEmpresa = $empresa->nombre ?? session('nombreEmpresa') ?? 'ACEROSAL';
+    @endphp
+
+    <h3 class="despacho-page-title" style="justify-content: space-between; flex-wrap: wrap;">
+        <span style="display: inline-flex; align-items: center; gap: 10px;">
+            @if($orden->estado === 'COTIZACION')
+                <i class="fa-solid fa-file-lines" style="color: #f59e0b;"></i>
+                <span>Cotización #{{ $orden->numero_orden }}</span>
+            @else
+                <i class="fa-solid fa-file-invoice" style="color: #2563eb;"></i>
+                <span>Orden de Despacho #{{ $orden->numero_orden }}</span>
+            @endif
+        </span>
+        <span class="despacho-badge despacho-badge-light" style="font-size: 13px; padding: 6px 14px; color: #0f172a; border-color: #94a3b8;">
+            <i class="fa-solid fa-building" style="color: #2563eb;"></i>
+            {{ strtoupper($nombreEmpresa) }}
+        </span>
     </h3>
 
     {{-- ALERTAS DE SESIÓN --}}
@@ -330,8 +340,11 @@
 
     {{-- ================= ENCABEZADO MEJORADO ================= --}}
     <div class="despacho-card">
-        <div class="despacho-card-header">
+        <div class="despacho-card-header" style="display: flex; justify-content: space-between; align-items: center;">
             <h5>Resumen de la Orden</h5>
+            <span style="font-size: 12px; font-weight: 700; color: #1e293b; text-transform: uppercase;">
+                Empresa: {{ $nombreEmpresa }}
+            </span>
         </div>
         <div class="despacho-card-body">
             {{-- Primera Fila --}}
