@@ -12,6 +12,14 @@ use Illuminate\Support\Facades\Schema;
 
 class VentasDiariasReportService
 {
+    public const FORMAS_PAGO = [
+        '01' => 'Efectivo (Billetes y monedas)',
+        '05' => 'Transferencia / Depósito Bancario',
+        '03' => 'Tarjeta Crédito',
+        '02' => 'Tarjeta Débito',
+        '04' => 'Cheque',
+    ];
+
     protected DteClientService $dteClient;
 
     public function __construct(DteClientService $dteClient)
@@ -32,6 +40,9 @@ class VentasDiariasReportService
         $condicionOperacion = isset($filtros['condicion_operacion']) && $filtros['condicion_operacion'] !== ''
             ? (int)$filtros['condicion_operacion']
             : null;
+        $formaPagoFiltro = isset($filtros['forma_pago']) && $filtros['forma_pago'] !== ''
+            ? str_pad((string)$filtros['forma_pago'], 2, '0', STR_PAD_LEFT)
+            : null;
         $idVendedorFiltro = isset($filtros['id_vendedor']) && $filtros['id_vendedor'] !== ''
             ? (string)$filtros['id_vendedor']
             : null;
@@ -45,6 +56,7 @@ class VentasDiariasReportService
             'id_empresa'          => $idEmpresa,
             'tipo_dte'            => $tipoDte,
             'condicion_operacion' => $condicionOperacion,
+            'forma_pago'          => $formaPagoFiltro,
             'incluir_anulados'    => $incluirAnulados ? 1 : 0,
         ]);
 
@@ -61,6 +73,14 @@ class VentasDiariasReportService
             $advertencia = $respuestaApi['message']
                 ?? 'No se pudo conectar al servicio de Facturación Electrónica; mostrando respaldo local de órdenes facturadas.';
             $registros = $this->procesarRespaldoLocal($idEmpresa, $fechaInicio, $fechaFin, $tipoDte, $condicionOperacion);
+        }
+
+        // Aplicar filtro por forma de pago (respaldo defensivo en ERP)
+        if ($formaPagoFiltro !== null) {
+            $registros = array_values(array_filter(
+                $registros,
+                fn(array $row) => (string)($row['forma_pago'] ?? '01') === $formaPagoFiltro
+            ));
         }
 
         // Aplicar filtro por vendedor si fue seleccionado
@@ -97,16 +117,25 @@ class VentasDiariasReportService
         $resumenVendedores = $this->construirResumenVendedores($registros, $totales['total']);
 
         $condicionLabel = match ($condicionOperacion) {
-            1 => 'Efectivo / Contado',
-            2 => 'Crédito',
+            1 => 'Contado',
+            2 => 'A Crédito',
             default => 'General (Todos)',
         };
 
+        $formaPagoLabel = $formaPagoFiltro !== null
+            ? (self::FORMAS_PAGO[$formaPagoFiltro] ?? $formaPagoFiltro)
+            : null;
+
         $condicionTituloPrint = match ($condicionOperacion) {
-            1 => 'Efectivo',
-            2 => 'Crédito',
+            1 => 'Contado',
+            2 => 'A Crédito',
             default => 'General',
         };
+
+        if ($formaPagoLabel !== null) {
+            $condicionLabel .= ' — ' . $formaPagoLabel;
+            $condicionTituloPrint .= ' / ' . $formaPagoLabel;
+        }
 
         $empresaNombre = trim((string)(
             $empresa->razon_social
@@ -132,6 +161,8 @@ class VentasDiariasReportService
                 'condicion_operacion' => $condicionOperacion,
                 'condicion_label'     => $condicionLabel,
                 'condicion_print'     => $condicionTituloPrint,
+                'forma_pago'          => $formaPagoFiltro,
+                'forma_pago_label'    => $formaPagoLabel,
                 'id_vendedor'         => $idVendedorFiltro,
                 'incluir_anulados'    => $incluirAnulados,
             ],
@@ -312,7 +343,10 @@ class VentasDiariasReportService
                 'vendedor_key'          => $vendedorKey,
                 'vendedor_nombre'       => $vendedorNombre,
                 'condicion_operacion'   => $condicionOp,
-                'condicion_texto'       => $condicionOp === 2 ? 'Crédito' : 'Contado',
+                'condicion_texto'       => $condicionOp === 2 ? 'A Crédito' : 'Contado',
+                'forma_pago'            => str_pad((string)($doc['forma_pago'] ?? '01'), 2, '0', STR_PAD_LEFT),
+                'forma_pago_texto'      => $doc['forma_pago_texto']
+                    ?? (self::FORMAS_PAGO[str_pad((string)($doc['forma_pago'] ?? '01'), 2, '0', STR_PAD_LEFT)] ?? 'Efectivo'),
                 'gravada'               => $gravada,
                 'iva'                   => $ivaColumna,
                 'perc_ret'              => $percRet,
@@ -409,6 +443,8 @@ class VentasDiariasReportService
                 'vendedor_nombre'     => $vendedorNombre ?: 'Sin Vendedor Asignado',
                 'condicion_operacion' => 1,
                 'condicion_texto'     => 'Contado',
+                'forma_pago'          => '01',
+                'forma_pago_texto'    => self::FORMAS_PAGO['01'],
                 'gravada'             => $gravada,
                 'iva'                 => $ivaColumna,
                 'perc_ret'            => $percRet,

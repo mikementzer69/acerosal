@@ -86,17 +86,17 @@ class ReporteVentasDiariasController extends Controller
         $rows[] = [
             ['v' => $empresa['nombre'], 's' => SimpleXlsxExporter::STYLE_TITLE],
         ];
-        $merges[] = 'A1:K1';
+        $merges[] = 'A1:M1';
 
         $rows[] = [
             ['v' => $tituloSub, 's' => SimpleXlsxExporter::STYLE_SUBTITLE],
         ];
-        $merges[] = 'A2:K2';
+        $merges[] = 'A2:M2';
 
         $rows[] = [
             ['v' => "Generado el: {$reporte['generado_hora']} | Fuente: " . ($reporte['fuente'] === 'DTE_API' ? 'Facturación Electrónica (DTE)' : 'Respaldo Local ERP'), 's' => SimpleXlsxExporter::STYLE_NORMAL],
         ];
-        $merges[] = 'A3:K3';
+        $merges[] = 'A3:M3';
 
         $rows[] = [];
 
@@ -108,6 +108,8 @@ class ReporteVentasDiariasController extends Controller
             ['v' => 'Documento', 's' => SimpleXlsxExporter::STYLE_TH],
             ['v' => 'N° Control DTE', 's' => SimpleXlsxExporter::STYLE_TH],
             ['v' => 'Vendedor', 's' => SimpleXlsxExporter::STYLE_TH],
+            ['v' => 'Condición', 's' => SimpleXlsxExporter::STYLE_TH],
+            ['v' => 'Forma de Pago', 's' => SimpleXlsxExporter::STYLE_TH],
             ['v' => 'Gravada', 's' => SimpleXlsxExporter::STYLE_TH],
             ['v' => 'I.V.A.', 's' => SimpleXlsxExporter::STYLE_TH],
             ['v' => 'Perc/Ret', 's' => SimpleXlsxExporter::STYLE_TH],
@@ -124,6 +126,8 @@ class ReporteVentasDiariasController extends Controller
                 ['v' => $docLabel, 's' => SimpleXlsxExporter::STYLE_TD_CENTER],
                 ['v' => $r['numero_control'], 's' => SimpleXlsxExporter::STYLE_TD_CENTER],
                 ['v' => $r['vendedor_nombre'], 's' => SimpleXlsxExporter::STYLE_TD_LEFT],
+                ['v' => $r['condicion_texto'] ?? 'Contado', 's' => SimpleXlsxExporter::STYLE_TD_CENTER],
+                ['v' => $r['forma_pago_texto'] ?? 'Efectivo', 's' => SimpleXlsxExporter::STYLE_TD_LEFT],
                 ['v' => $r['gravada'], 's' => SimpleXlsxExporter::STYLE_TD_CURRENCY, 't' => 'n'],
                 ['v' => $r['iva'], 's' => SimpleXlsxExporter::STYLE_TD_CURRENCY, 't' => 'n'],
                 ['v' => $r['perc_ret'], 's' => SimpleXlsxExporter::STYLE_TD_CURRENCY, 't' => 'n'],
@@ -140,6 +144,8 @@ class ReporteVentasDiariasController extends Controller
             ['v' => '', 's' => SimpleXlsxExporter::STYLE_TOTAL_LABEL],
             ['v' => '', 's' => SimpleXlsxExporter::STYLE_TOTAL_LABEL],
             ['v' => '', 's' => SimpleXlsxExporter::STYLE_TOTAL_LABEL],
+            ['v' => '', 's' => SimpleXlsxExporter::STYLE_TOTAL_LABEL],
+            ['v' => '', 's' => SimpleXlsxExporter::STYLE_TOTAL_LABEL],
             ['v' => 'TOTALES', 's' => SimpleXlsxExporter::STYLE_TOTAL_LABEL],
             ['v' => $totales['gravada'], 's' => SimpleXlsxExporter::STYLE_TOTAL_CURR, 't' => 'n'],
             ['v' => $totales['iva'], 's' => SimpleXlsxExporter::STYLE_TOTAL_CURR, 't' => 'n'],
@@ -147,7 +153,7 @@ class ReporteVentasDiariasController extends Controller
             ['v' => $totales['total'], 's' => SimpleXlsxExporter::STYLE_TOTAL_CURR, 't' => 'n'],
             ['v' => $totales['saldo'], 's' => SimpleXlsxExporter::STYLE_TOTAL_CURR, 't' => 'n'],
         ];
-        $merges[] = "A{$totalRowNum}:F{$totalRowNum}";
+        $merges[] = "A{$totalRowNum}:H{$totalRowNum}";
 
         // Espaciado + Cuadro de Vendedores en la misma hoja
         $rows[] = [];
@@ -199,7 +205,7 @@ class ReporteVentasDiariasController extends Controller
 
         $exporter->addSheet(
             'Ventas Diarias',
-            [12, 13, 36, 14, 34, 24, 14, 13, 13, 15, 14],
+            [12, 13, 36, 14, 34, 24, 13, 28, 14, 13, 13, 15, 14],
             $rows,
             $merges
         );

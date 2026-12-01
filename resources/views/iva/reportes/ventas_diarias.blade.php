@@ -13,6 +13,7 @@
         'fecha_fin'           => $filtros['fecha_fin'],
         'tipo_dte'            => $filtros['tipo_dte'],
         'condicion_operacion' => $filtros['condicion_operacion'],
+        'forma_pago'          => $filtros['forma_pago'] ?? null,
         'id_vendedor'         => $filtros['id_vendedor'],
         'incluir_anulados'    => $filtros['incluir_anulados'] ? 1 : null,
     ], fn($v) => $v !== null && $v !== '');
@@ -106,10 +107,22 @@
 
             <div>
                 <label for="condicion_operacion">Condición:</label>
-                <select id="condicion_operacion" name="condicion_operacion" class="search-input" style="min-width: 160px;">
+                <select id="condicion_operacion" name="condicion_operacion" class="search-input" style="min-width: 145px;">
                     <option value="">-- Todas --</option>
-                    <option value="1" {{ (string)$filtros['condicion_operacion'] === '1' ? 'selected' : '' }}>Efectivo / Contado</option>
-                    <option value="2" {{ (string)$filtros['condicion_operacion'] === '2' ? 'selected' : '' }}>Crédito</option>
+                    <option value="1" {{ (string)$filtros['condicion_operacion'] === '1' ? 'selected' : '' }}>1 - Contado</option>
+                    <option value="2" {{ (string)$filtros['condicion_operacion'] === '2' ? 'selected' : '' }}>2 - A Crédito</option>
+                </select>
+            </div>
+
+            <div>
+                <label for="forma_pago">Forma de Pago:</label>
+                <select id="forma_pago" name="forma_pago" class="search-input" style="min-width: 215px;">
+                    <option value="">-- Todas --</option>
+                    <option value="01" {{ (string)($filtros['forma_pago'] ?? '') === '01' ? 'selected' : '' }}>01 - Efectivo (Billetes y monedas)</option>
+                    <option value="05" {{ (string)($filtros['forma_pago'] ?? '') === '05' ? 'selected' : '' }}>05 - Transferencia / Depósito Bancario</option>
+                    <option value="03" {{ (string)($filtros['forma_pago'] ?? '') === '03' ? 'selected' : '' }}>03 - Tarjeta Crédito</option>
+                    <option value="02" {{ (string)($filtros['forma_pago'] ?? '') === '02' ? 'selected' : '' }}>02 - Tarjeta Débito</option>
+                    <option value="04" {{ (string)($filtros['forma_pago'] ?? '') === '04' ? 'selected' : '' }}>04 - Cheque</option>
                 </select>
             </div>
 
@@ -236,6 +249,9 @@
                             <span style="color: {{ $r['vendedor_key'] === 'SIN_VENDEDOR' ? '#94a3b8' : '#e2e8f0' }}; font-size: 13px;">
                                 {{ $r['vendedor_nombre'] }}
                             </span>
+                            <div style="font-size: 11px; color: #94a3b8; margin-top: 2px;">
+                                {{ $r['condicion_texto'] ?? 'Contado' }} &bull; {{ $r['forma_pago_texto'] ?? 'Efectivo' }}
+                            </div>
                         </td>
                         <td style="text-align: right; font-variant-numeric: tabular-nums;">
                             {{ number_format($r['gravada'], 2) }}

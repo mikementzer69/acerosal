@@ -28,6 +28,7 @@ class VentasDiariasFilterRequest extends FormRequest
             'fecha_fin'           => ['required', 'date', 'date_format:Y-m-d', 'after_or_equal:fecha_inicio'],
             'tipo_dte'            => ['nullable', 'string', 'in:01,03,05,06,11'],
             'condicion_operacion' => ['nullable', 'integer', 'in:1,2'],
+            'forma_pago'          => ['nullable', 'string', 'in:01,02,03,04,05'],
             'id_vendedor'         => ['nullable', 'string', 'max:50'],
             'incluir_anulados'    => ['nullable', 'boolean'],
         ];
@@ -43,6 +44,7 @@ class VentasDiariasFilterRequest extends FormRequest
             'fecha_fin.after_or_equal' => 'La fecha de fin debe ser igual o posterior a la fecha de inicio.',
             'tipo_dte.in'              => 'El tipo de DTE seleccionado no es válido.',
             'condicion_operacion.in'   => 'La condición de operación seleccionada no es válida.',
+            'forma_pago.in'            => 'La forma de pago seleccionada no es válida.',
         ];
     }
 }
