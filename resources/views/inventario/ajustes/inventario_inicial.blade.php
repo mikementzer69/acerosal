@@ -435,10 +435,10 @@ function agregarFila() {
             </td>
 
             <td>
-                <input type="number" step="0.01"
+                <input type="number" step="0.0001" min="0"
                        class="input-dark input-metros"
                        oninput="calcularPeso(this)"
-                       placeholder="0.00" style="text-align: right;">
+                       placeholder="0.0000" style="text-align: right;">
             </td>
 
             <td>
