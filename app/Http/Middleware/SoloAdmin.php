@@ -16,8 +16,8 @@ class SoloAdmin
      */
     public function handle(Request $request, Closure $next)
     {
-        // Usamos la Facade para que el editor reconozca los métodos
-        if (Auth::check() && Auth::user()->id_rol == 1) {
+        // Permite acceso a Administrador (1) y Superusuario (4)
+        if (Auth::check() && in_array((int)Auth::user()->id_rol, [1, 4], true)) {
             return $next($request);
         }
 

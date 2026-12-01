@@ -15,7 +15,7 @@
 
     {{-- ACCIONES --}}
     <div class="erp-actions">
-        @if(Auth::user()->id_rol == 1)
+        @if(in_array((int)Auth::user()->id_rol, [1, 4], true))
         <a class="btn-primary" href="{{ route('usuarios.create') }}">
             ➕ Nuevo Usuario
         </a>

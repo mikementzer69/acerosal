@@ -36,7 +36,7 @@
                     <li><a href="{{ route('inventario.ubicaciones.index') }}">Nueva Ubicacion</a></li>
                     <li><a href="{{ route('producto.lista') }}">Nuevo Producto</a></li>
 
-                    @if(auth()->check() && auth()->user()->id_rol == 1)
+                    @if(auth()->check() && in_array((int)auth()->user()->id_rol, [1, 4], true))
                         <li><a href="{{ route('usuarios.index') }}">Nuevo Usuario</a></li>
                         <li><a href="{{ route('roles.index') }}">Nuevo Rol</a></li>
                     @endif
@@ -187,7 +187,7 @@
                 </li>
                 @endif
 
-                @if(auth()->check() && auth()->user()->id_rol == 1)
+                @if(auth()->check() && (int)auth()->user()->id_rol === 4)
                 <li>
                     <a href="{{ route('iva.emisores.index') }}"
                        style="{{ $enIvaEmisores ? 'background: #2563eb; color: #fff; font-weight: 700;' : '' }}">

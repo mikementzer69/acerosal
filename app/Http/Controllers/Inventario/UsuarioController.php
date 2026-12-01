@@ -7,9 +7,23 @@ use App\Models\Inventario\Usuario;
 use App\Models\Inventario\Rol;
 use App\Models\Inventario\Empresa;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 
 class UsuarioController extends Controller
 {
+    private function esSuperAdmin(): bool
+    {
+        return Auth::check() && (int) Auth::user()->id_rol === 4;
+    }
+
+    private function rolesDisponibles()
+    {
+        $query = Rol::query();
+        if (!$this->esSuperAdmin()) {
+            $query->where('id_rol', '!=', 4);
+        }
+        return $query->get();
+    }
     /* ==========================================
        LISTA CON FILTROS (GLOBAL / MULTI-SUCURSAL)
     ========================================== */
@@ -38,7 +52,7 @@ class UsuarioController extends Controller
     ========================================== */
     public function create()
     {
-        $roles = Rol::all();
+        $roles = $this->rolesDisponibles();
         $empresas = Empresa::where('inactivo', 0)->orderBy('nombre')->get();
         return view('usuarios.create', compact('roles', 'empresas'));
     }
@@ -70,6 +84,10 @@ class UsuarioController extends Controller
             return back()->withErrors(['id_rol' => 'El rol es obligatorio.'])->withInput();
         }
 
+        if ((int) $idRol === 4 && !$this->esSuperAdmin()) {
+            return back()->withErrors(['id_rol' => 'Solo un Superusuario puede asignar este rol.'])->withInput();
+        }
+
         Usuario::create([
             'username'   => $request->username,
             'password'   => bcrypt($request->password),
@@ -93,7 +111,13 @@ class UsuarioController extends Controller
     public function edit($id)
     {
         $usuario = Usuario::findOrFail($id);
-        $roles = Rol::all();
+        if ((int) $usuario->id_rol === 4 && !$this->esSuperAdmin()) {
+            return redirect()
+                ->route('usuarios.index')
+                ->with('error', 'No tienes permisos para editar un usuario Superusuario.');
+        }
+
+        $roles = $this->rolesDisponibles();
         $empresas = Empresa::where('inactivo', 0)->orderBy('nombre')->get();
         return view('usuarios.edit', compact('usuario', 'roles', 'empresas'));
     }
@@ -105,6 +129,12 @@ class UsuarioController extends Controller
     {
         // 1. Buscamos al usuario por su ID real
         $usuario = Usuario::findOrFail($id);
+
+        if (((int) $usuario->id_rol === 4 || (int) $request->id_rol === 4) && !$this->esSuperAdmin()) {
+            return redirect()
+                ->route('usuarios.index')
+                ->with('error', 'Solo un Superusuario puede asignar o modificar usuarios con rol Superusuario.');
+        }
 
         // 2. Validamos los campos que sí se pueden editar en tu vista
         $request->validate([
@@ -146,6 +176,12 @@ class UsuarioController extends Controller
     public function destroy($id)
     {
         $usuario = Usuario::findOrFail($id);
+        if ((int) $usuario->id_rol === 4 && !$this->esSuperAdmin()) {
+            return redirect()
+                ->route('usuarios.index')
+                ->with('error', 'No tienes permisos para desactivar un usuario Superusuario.');
+        }
+
         $usuario->update(['inactivo' => 1]);
 
         return redirect()

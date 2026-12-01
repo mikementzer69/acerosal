@@ -85,7 +85,7 @@
                 </div>
             </a>
 
-            @if(auth()->check() && auth()->user()->id_rol == 1)
+            @if(auth()->check() && in_array((int)auth()->user()->id_rol, [1, 4], true))
                 <a href="{{ route('usuarios.nuevo') }}" class="dash-card">
                     <div class="dash-icon bg-yellow"><i class="fa-solid fa-user-plus"></i></div>
                     <div class="dash-info">
@@ -127,7 +127,7 @@
                 <i class="fa-solid fa-warehouse"></i> Inventario
             </a>
 
-            @if(auth()->check() && auth()->user()->id_rol == 1)
+            @if(auth()->check() && in_array((int)auth()->user()->id_rol, [1, 4], true))
                 <a href="{{ route('usuarios.index') }}" class="quick-btn">
                     <i class="fa-solid fa-users"></i> Usuarios
                 </a>
@@ -137,7 +137,7 @@
                 <i class="fa-solid fa-plus"></i> Nuevo Producto
             </a>
 
-            @if(auth()->check() && auth()->user()->id_rol == 1)
+            @if(auth()->check() && in_array((int)auth()->user()->id_rol, [1, 4], true))
                 <a href="{{ route('roles.index') }}" class="quick-btn">
                     <i class="fa-solid fa-id-card"></i> Roles
                 </a>

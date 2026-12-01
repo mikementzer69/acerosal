@@ -441,8 +441,8 @@ Route::prefix('iva/correlativos')->name('iva.correlativos.')->group(function () 
         ->name('inicializar_anio');
 });
 
-// Mantenimiento de Emisores DTE (solo Administrador)
-Route::middleware(['auth.custom', 'admin'])->prefix('iva/emisores')->name('iva.emisores.')->group(function () {
+// Mantenimiento de Emisores DTE (exclusivo para Superusuario id_rol = 4)
+Route::middleware(['auth.custom', 'superadmin'])->prefix('iva/emisores')->name('iva.emisores.')->group(function () {
     Route::get('/', [EmisorDteController::class, 'index'])->name('index');
     Route::get('/crear', [EmisorDteController::class, 'create'])->name('create');
     Route::post('/', [EmisorDteController::class, 'store'])->name('store');
