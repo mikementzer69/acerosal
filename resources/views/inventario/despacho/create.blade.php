@@ -500,14 +500,13 @@ function formatoOpcionProducto(option) {
     if (!el) return option.text;
 
     const tieneStock = el.getAttribute('data-tiene-stock') === '1';
-    const metrosDisp = parseFloat(el.getAttribute('data-metros-disp')) || 0;
+    if (tieneStock) {
+        return $('<div class="prod-opt-row"><span class="prod-opt-text"></span></div>').each(function() {
+            $(this).find('span').first().text(option.text);
+        });
+    }
 
-    const badge = tieneStock
-        ? `<span class="badge-con-stock">● ${metrosDisp.toFixed(2)} m</span>`
-        : `<span class="badge-sin-stock">SIN INVENTARIO</span>`;
-
-    const clsTexto = tieneStock ? 'prod-opt-text' : 'prod-opt-text prod-opt-sin-stock';
-    return $(`<div class="prod-opt-row"><span class="${clsTexto}"></span>${badge}</div>`).each(function() {
+    return $('<div class="prod-opt-row"><span class="prod-opt-text prod-opt-sin-stock"></span><span class="badge-sin-stock">SIN INVENTARIO</span></div>').each(function() {
         $(this).find('span').first().text(option.text);
     });
 }
