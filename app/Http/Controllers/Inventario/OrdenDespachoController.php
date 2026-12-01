@@ -281,8 +281,8 @@ class OrdenDespachoController extends Controller
                         'saldo_libras'           => $nuevoSaldoLibras,
                         'fecha'                  => now(),
                         'id_usuario'             => session('idUsuario'),
-                        'comentario'             => "Despacho + Merma de corte ({$tolerancia}m). Orden #{$request->numero_orden}",
-                        'no_orden'               => $request->numero_orden,
+                        'comentario'             => "Despacho + Merma de corte ({$tolerancia}m). Orden #{$orden->numero_orden}",
+                        'no_orden'               => $orden->numero_orden,
                         'precio_unitario_bodega' => $pieza->precio_unitario_bodega ?? 0,
                         'eliminado'              => 0,
                         'created_at'             => now()
@@ -364,7 +364,31 @@ class OrdenDespachoController extends Controller
             ->where('id_empresa', $idEmpresa)
             ->first();
 
-        return view('inventario.despacho.show', compact('orden', 'empresa'));
+        // Calcular la longitud exacta que tenía cada pieza ANTES del corte de esta orden
+        $longitudesAntesCorte = [];
+        $idsPiezas = $orden->detalles->pluck('id_pieza')->filter()->unique()->values()->all();
+        if (!empty($idsPiezas) && strtoupper(trim($orden->estado ?? '')) !== 'COTIZACION') {
+            $movsOrden = DB::table('movimientos_inventario')
+                ->where('id_empresa', $idEmpresa)
+                ->where('no_orden', $orden->numero_orden)
+                ->where('tipo', 'salida')
+                ->where('eliminado', 0)
+                ->whereIn('id_pieza', $idsPiezas)
+                ->orderBy('id_movimiento', 'asc')
+                ->get(['id_pieza', 'saldo_metros', 'cantidad_total_retirada', 'cantidad', 'tolerancia_aplicada']);
+
+            foreach ($movsOrden as $mov) {
+                if (!isset($longitudesAntesCorte[$mov->id_pieza])) {
+                    $retirado = floatval($mov->cantidad_total_retirada ?? 0);
+                    if ($retirado <= 0) {
+                        $retirado = floatval($mov->cantidad ?? 0) + floatval($mov->tolerancia_aplicada ?? 0);
+                    }
+                    $longitudesAntesCorte[$mov->id_pieza] = floatval($mov->saldo_metros ?? 0) + $retirado;
+                }
+            }
+        }
+
+        return view('inventario.despacho.show', compact('orden', 'empresa', 'longitudesAntesCorte'));
     }
 
     /**

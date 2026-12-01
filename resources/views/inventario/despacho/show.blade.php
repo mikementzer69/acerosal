@@ -495,7 +495,12 @@
                                 <td style="text-align: center;">{{ $d->lote->codigo ?? '-' }}</td>
                                 <td style="text-align: center;">
                                     @if($d->pieza)
-                                        {{ $d->pieza->codigo }} - {{ number_format(floatval($d->pieza->cantidad_metros_actual ?? 0), 4) }} m
+                                        @php
+                                            $longitudMostrar = isset($longitudesAntesCorte[$d->pieza->id_pieza])
+                                                ? $longitudesAntesCorte[$d->pieza->id_pieza]
+                                                : floatval($d->pieza->cantidad_metros_actual ?? 0);
+                                        @endphp
+                                        {{ $d->pieza->codigo }} - {{ number_format($longitudMostrar, 4) }} m
                                     @else
                                         -
                                     @endif
