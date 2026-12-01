@@ -146,9 +146,6 @@
 
 <div class="dark-container">
 
-    {{-- Contenedor de Alertas JS --}}
-    <div id="alerta-container"></div>
-
     <div class="card-dark">
         <div class="card-header-dark">
             <span><i class="fas fa-boxes"></i> CARGA INICIAL DE INVENTARIO</span>
@@ -161,6 +158,8 @@
         </div>
 
         <div class="card-body" style="padding: 25px;">
+            {{-- Contenedor de Alertas JS --}}
+            <div id="alerta-container"></div>
 
             {{-- FORMULARIO --}}
             <form id="formInicial" method="POST" action="{{ route('inventario.inicial.store') }}">
@@ -581,12 +580,38 @@ document.getElementById('formInicial').addEventListener('submit', function(e) {
     .then(res => res.json())
     .then(data => {
         if(data.status === 'success') {
-            mostrarAlerta('success', 'Inventario guardado: ' + contadorReal + ' piezas creadas.');
-            setTimeout(() => {
+            const loteTxt = document.getElementById('codigo_lote').value;
+            const msgExito = `Se guardó correctamente el lote ${loteTxt} con ${contadorReal} pieza(s).`;
+            mostrarAlerta('success', msgExito);
+
+            if (typeof Swal !== 'undefined') {
+                Swal.fire({
+                    icon: 'success',
+                    title: '¡Proceso Terminado!',
+                    text: msgExito,
+                    confirmButtonText: 'Aceptar',
+                    confirmButtonColor: '#38a169',
+                    background: '#1f2937',
+                    color: '#f3f4f6'
+                }).then(() => {
+                    window.location.reload();
+                });
+            } else {
+                alert('¡Proceso Terminado! ' + msgExito);
                 window.location.reload();
-            }, 1500);
+            }
         } else {
-            mostrarAlerta('error', data.message || 'Error desconocido');
+            const msgErr = data.message || 'Error desconocido';
+            mostrarAlerta('error', msgErr);
+            if (typeof Swal !== 'undefined') {
+                Swal.fire({
+                    icon: 'error',
+                    title: 'Error al guardar',
+                    text: msgErr,
+                    background: '#1f2937',
+                    color: '#f3f4f6'
+                });
+            }
             boton.disabled = false;
             boton.innerHTML = '<i class="fas fa-save"></i> Procesar Inventario';
         }
@@ -594,6 +619,15 @@ document.getElementById('formInicial').addEventListener('submit', function(e) {
     .catch(err => {
         console.error(err);
         mostrarAlerta('error', 'Error de conexión');
+        if (typeof Swal !== 'undefined') {
+            Swal.fire({
+                icon: 'error',
+                title: 'Error de conexión',
+                text: 'No se pudo comunicar con el servidor.',
+                background: '#1f2937',
+                color: '#f3f4f6'
+            });
+        }
         boton.disabled = false;
         boton.innerHTML = '<i class="fas fa-save"></i> Procesar Inventario';
     });
@@ -760,7 +794,26 @@ function mostrarResultadoImportacion(exito, data) {
         omitidasBody.innerHTML = '';
     }
 
-    $('#modalResultadoImportacion').modal('show');
+    if (typeof $ !== 'undefined' && typeof $.fn.modal === 'function') {
+        $('#modalResultadoImportacion').modal('show');
+    } else if (typeof Swal !== 'undefined') {
+        const textoResumen = exito && data.resumen
+            ? `Empresa: ${data.resumen.empresa} | Lotes: ${data.resumen.lotes_creados} | Piezas: ${data.resumen.piezas_creadas} | Omitidas: ${data.resumen.filas_omitidas}`
+            : (data.message || 'Ocurrió un error al procesar el archivo.');
+        Swal.fire({
+            icon: exito ? 'success' : 'error',
+            title: exito ? '¡Proceso de Carga Inicial Terminado!' : 'No se completó la carga',
+            text: textoResumen,
+            confirmButtonText: 'Aceptar',
+            background: '#1f2937',
+            color: '#f3f4f6'
+        }).then(() => {
+            if (exito) window.location.reload();
+        });
+    } else {
+        alert(exito ? '¡Proceso de Carga Inicial Terminado!' : (data.message || 'Error al procesar'));
+        if (exito) window.location.reload();
+    }
 }
 
 document.getElementById('btnCerrarResultado').addEventListener('click', function() {
