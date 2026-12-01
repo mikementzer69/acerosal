@@ -153,10 +153,10 @@
         <div class="card-header-dark">
             <span><i class="fas fa-boxes"></i> CARGA INICIAL DE INVENTARIO</span>
             <div>
-                <button type="button" class="btn btn-sm" data-toggle="modal" data-target="#modalCSV" style="background-color: #38a169; color: white; border: none; padding: 5px 10px; border-radius: 6px; margin-right: 10px;">
-                    <i class="fas fa-file-csv"></i> Importar CSV
+                <button type="button" class="btn btn-sm" data-toggle="modal" data-target="#modalCSV" style="background-color: #38a169; color: white; border: none; padding: 6px 12px; border-radius: 6px; margin-right: 10px; font-weight: 600;">
+                    <i class="fas fa-file-excel"></i> Importar Excel / CSV
                 </button>
-                <small style="opacity: 0.8;">Modo: Ingreso Directo</small>
+                <small style="opacity: 0.85;">Empresa: <strong>{{ session('nombreEmpresa') ?? ('#' . session('idEmpresa')) }}</strong></small>
             </div>
         </div>
 
@@ -248,35 +248,149 @@
         </div>
     </div>
 
-    {{-- MODAL CSV --}}
+    {{-- MODAL IMPORTAR EXCEL / CSV --}}
     <div class="modal fade" id="modalCSV" tabindex="-1" role="dialog" aria-hidden="true">
-        <div class="modal-dialog" role="document">
-            <div class="modal-content" style="background-color: #2d3748; color: #e2e8f0;">
-                <div class="modal-header" style="border-bottom: 1px solid #4a5568;">
-                    <h5 class="modal-title"><i class="fas fa-file-csv"></i> Importar desde CSV</h5>
-                    <button type="button" class="close" data-dismiss="modal" aria-label="Close" style="color: white; opacity: 0.8;">
+        <div class="modal-dialog modal-lg" role="document">
+            <div class="modal-content" style="background-color: #2d3748; color: #e2e8f0; border: 1px solid #4a5568;">
+                <div class="modal-header" style="border-bottom: 1px solid #4a5568; background: linear-gradient(90deg, #276749 0%, #2f855a 100%);">
+                    <h5 class="modal-title" style="font-weight: 700;"><i class="fas fa-file-excel"></i> Carga Masiva de Inventario Inicial (Excel / CSV)</h5>
+                    <button type="button" class="close" data-dismiss="modal" aria-label="Close" style="color: white; opacity: 0.9;">
                         <span aria-hidden="true">&times;</span>
                     </button>
                 </div>
                 <form id="formCSV" action="{{ route('inventario.inicial.importar_csv') }}" method="POST" enctype="multipart/form-data">
                     @csrf
                     <div class="modal-body">
-                        <p style="font-size: 0.9rem; color: #a0aec0;">El archivo CSV debe tener 3 columnas sin encabezado, en este orden exacto:</p>
-                        <ol style="font-size: 0.85rem; color: #cbd5e0; background-color: #1a202c; padding: 15px 15px 15px 30px; border-radius: 6px;">
-                            <li><strong>Código de Producto</strong> (Ej: VAR-001)</li>
-                            <li><strong>Longitud/Metros</strong> (Ej: 6.00)</li>
-                            <li><strong>Número de piezas</strong> (Ej: 10)</li>
-                        </ol>
-                        <div class="form-group mt-3">
-                            <label class="label-dark">Seleccionar Archivo (.csv)</label>
-                            <input type="file" name="archivo_csv" class="input-dark" accept=".csv" required>
+                        <div style="background-color: #1a365d; border: 1px solid #2b6cb0; border-radius: 6px; padding: 10px 14px; margin-bottom: 14px; font-size: 0.9rem;">
+                            <i class="fas fa-building"></i> Empresa activa donde se cargará el inventario:
+                            <strong style="color: #63b3ed; margin-left: 4px;">{{ session('nombreEmpresa') ?? ('Empresa #' . session('idEmpresa')) }}</strong>
+                        </div>
+
+                        <p style="font-size: 0.88rem; color: #cbd5e0; margin-bottom: 8px;">
+                            Sube tu archivo <strong>Excel (.xlsx)</strong> o <strong>CSV (.csv)</strong>. El sistema detecta automáticamente las columnas por encabezado y agrupa las barras en <strong>1 lote por producto</strong> (usando el <code>peso_lb_mts</code> guardado en la BD):
+                        </p>
+                        <ul style="font-size: 0.84rem; color: #cbd5e0; background-color: #1a202c; padding: 12px 15px 12px 32px; border-radius: 6px; margin-bottom: 14px;">
+                            <li><strong>Código</strong> (o <code>codigo</code>) — debe existir en <code>productos</code> de esta empresa</li>
+                            <li><strong>Longitud (mts)</strong> (o <code>longitud</code>) — metros por barra</li>
+                            <li><strong>Cantidad (barras)</strong> (o <code>cantidad</code>) — número de piezas físicas a crear</li>
+                        </ul>
+
+                        <div class="row">
+                            <div class="col-md-8 form-group">
+                                <label class="label-dark">Seleccionar Archivo (.xlsx o .csv) *</label>
+                                <input type="file" name="archivo_csv" id="inputArchivoMasivo" class="input-dark" accept=".xlsx,.csv" required>
+                            </div>
+                            <div class="col-md-4 form-group">
+                                <label class="label-dark">Fecha de Ingreso *</label>
+                                <input type="date" name="fecha" class="input-dark" value="{{ date('Y-m-d') }}" required>
+                            </div>
+                        </div>
+
+                        <div id="grupoHojaExcel" class="form-group mt-2" style="display: none;">
+                            <label class="label-dark">Hoja de Excel a Importar *</label>
+                            <select name="hoja" id="selectHojaExcel" class="select-dark"></select>
+                            <small style="color: #68d391; font-size: 0.8rem; display: block; margin-top: 4px;">
+                                <i class="fas fa-check-circle"></i> Verifica que la hoja seleccionada corresponda a la empresa activa.
+                            </small>
+                        </div>
+
+                        <div id="estadoCargaMasiva" style="display: none; background-color: #1a202c; border: 1px solid #4a5568; border-radius: 6px; padding: 12px; margin-top: 12px; text-align: center;">
+                            <i class="fas fa-spinner fa-spin" style="color: #63b3ed; font-size: 1.2rem;"></i>
+                            <span style="margin-left: 8px; color: #e2e8f0; font-weight: 600;">Procesando lotes, piezas y actualizando stock... Por favor espere.</span>
                         </div>
                     </div>
                     <div class="modal-footer" style="border-top: 1px solid #4a5568;">
-                        <button type="button" class="btn btn-secondary" data-dismiss="modal">Cancelar</button>
-                        <button type="submit" class="btn btn-success" id="btnProcesarCSV" style="background-color: #38a169; border-color: #38a169;">Procesar Archivo</button>
+                        <button type="button" class="btn btn-secondary" data-dismiss="modal" id="btnCancelarCSV">Cancelar</button>
+                        <button type="submit" class="btn btn-success" id="btnProcesarCSV" style="background-color: #38a169; border-color: #38a169; font-weight: 600;">
+                            <i class="fas fa-upload"></i> Iniciar Carga Masiva
+                        </button>
                     </div>
                 </form>
+            </div>
+        </div>
+    </div>
+
+    {{-- MODAL RESULTADO DE IMPORTACIÓN (CONFIRMACIÓN FINAL + OMITIDAS) --}}
+    <div class="modal fade" id="modalResultadoImportacion" tabindex="-1" role="dialog" data-backdrop="static" data-keyboard="false" aria-hidden="true">
+        <div class="modal-dialog modal-xl" role="document">
+            <div class="modal-content" style="background-color: #2d3748; color: #e2e8f0; border: 1px solid #4a5568;">
+                <div class="modal-header" id="resHeader" style="border-bottom: 1px solid #4a5568; background: linear-gradient(90deg, #276749 0%, #2f855a 100%);">
+                    <h5 class="modal-title" id="resTitulo" style="font-weight: 700;">
+                        <i class="fas fa-check-circle"></i> ¡Proceso de Carga Inicial Terminado!
+                    </h5>
+                </div>
+                <div class="modal-body">
+                    <p id="resMensaje" style="font-size: 1rem; margin-bottom: 15px;"></p>
+
+                    <div id="resTarjetas" class="row mb-3" style="display: none;">
+                        <div class="col-md-2 col-6 mb-2">
+                            <div style="background: #1a202c; border-radius: 8px; padding: 12px; text-align: center; border: 1px solid #4a5568;">
+                                <div style="font-size: 0.72rem; color: #a0aec0; text-transform: uppercase;">Lotes Creados</div>
+                                <div id="resLotes" style="font-size: 1.4rem; font-weight: 700; color: #63b3ed;">0</div>
+                            </div>
+                        </div>
+                        <div class="col-md-2 col-6 mb-2">
+                            <div style="background: #1a202c; border-radius: 8px; padding: 12px; text-align: center; border: 1px solid #4a5568;">
+                                <div style="font-size: 0.72rem; color: #a0aec0; text-transform: uppercase;">Piezas Creadas</div>
+                                <div id="resPiezas" style="font-size: 1.4rem; font-weight: 700; color: #68d391;">0</div>
+                            </div>
+                        </div>
+                        <div class="col-md-2 col-6 mb-2">
+                            <div style="background: #1a202c; border-radius: 8px; padding: 12px; text-align: center; border: 1px solid #4a5568;">
+                                <div style="font-size: 0.72rem; color: #a0aec0; text-transform: uppercase;">Productos Act.</div>
+                                <div id="resProductos" style="font-size: 1.4rem; font-weight: 700; color: #90cdf4;">0</div>
+                            </div>
+                        </div>
+                        <div class="col-md-2 col-6 mb-2">
+                            <div style="background: #1a202c; border-radius: 8px; padding: 12px; text-align: center; border: 1px solid #4a5568;">
+                                <div style="font-size: 0.72rem; color: #a0aec0; text-transform: uppercase;">Total Metros</div>
+                                <div id="resMetros" style="font-size: 1.2rem; font-weight: 700; color: #e2e8f0;">0</div>
+                            </div>
+                        </div>
+                        <div class="col-md-2 col-6 mb-2">
+                            <div style="background: #1a202c; border-radius: 8px; padding: 12px; text-align: center; border: 1px solid #4a5568;">
+                                <div style="font-size: 0.72rem; color: #a0aec0; text-transform: uppercase;">Total Libras</div>
+                                <div id="resLibras" style="font-size: 1.2rem; font-weight: 700; color: #e2e8f0;">0</div>
+                            </div>
+                        </div>
+                        <div class="col-md-2 col-6 mb-2">
+                            <div style="background: #1a202c; border-radius: 8px; padding: 12px; text-align: center; border: 1px solid #4a5568;">
+                                <div style="font-size: 0.72rem; color: #a0aec0; text-transform: uppercase;">Filas Omitidas</div>
+                                <div id="resOmitidasCount" style="font-size: 1.4rem; font-weight: 700; color: #f6ad55;">0</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="resOmitidasSeccion" style="display: none;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                            <h6 style="color: #fbd38d; margin: 0; font-weight: 700;">
+                                <i class="fas fa-exclamation-triangle"></i> Detalle de Filas Omitidas (<span id="resOmitidasTituloCount">0</span>)
+                            </h6>
+                            <button type="button" class="btn btn-sm" id="btnDescargarOmitidas" style="background-color: #d69e2e; color: #1a202c; font-weight: 700; border: none; padding: 4px 10px; border-radius: 5px;">
+                                <i class="fas fa-download"></i> Descargar Omitidas (CSV)
+                            </button>
+                        </div>
+                        <div style="max-height: 280px; overflow-y: auto; border: 1px solid #4a5568; border-radius: 6px;">
+                            <table class="table table-sm table-dark mb-0" style="font-size: 0.82rem;">
+                                <thead style="position: sticky; top: 0; background-color: #1a202c;">
+                                    <tr>
+                                        <th>Fila</th>
+                                        <th>Código</th>
+                                        <th>Longitud</th>
+                                        <th>Cantidad</th>
+                                        <th>Motivo</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="resOmitidasBody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer" style="border-top: 1px solid #4a5568;">
+                    <button type="button" class="btn btn-primary" id="btnCerrarResultado" style="font-weight: 600;">
+                        <i class="fas fa-check"></i> Aceptar y Actualizar
+                    </button>
+                </div>
             </div>
         </div>
     </div>
@@ -498,12 +612,64 @@ function mostrarAlerta(tipo, msj) {
     setTimeout(() => { container.innerHTML = ''; }, 5000);
 }
 
-// Manejo del formulario CSV
+let ultimasOmitidas = [];
+let recargarAlCerrarResultado = false;
+
+// Detectar hojas al seleccionar archivo Excel (.xlsx)
+document.getElementById('inputArchivoMasivo').addEventListener('change', function() {
+    const archivo = this.files[0];
+    const grupoHoja = document.getElementById('grupoHojaExcel');
+    const selectHoja = document.getElementById('selectHojaExcel');
+
+    if (!archivo || !archivo.name.toLowerCase().endsWith('.xlsx')) {
+        grupoHoja.style.display = 'none';
+        selectHoja.innerHTML = '';
+        return;
+    }
+
+    const fd = new FormData();
+    fd.append('_token', document.querySelector('#formCSV input[name="_token"]').value);
+    fd.append('archivo_csv', archivo);
+
+    selectHoja.innerHTML = '<option value="0">Leyendo hojas del Excel...</option>';
+    grupoHoja.style.display = 'block';
+
+    fetch("{{ route('inventario.inicial.leer_hojas') }}", {
+        method: 'POST',
+        body: fd,
+        headers: { 'X-Requested-With': 'XMLHttpRequest' }
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (data.status === 'success' && data.hojas && data.hojas.length > 0) {
+            selectHoja.innerHTML = '';
+            data.hojas.forEach(h => {
+                const opt = document.createElement('option');
+                opt.value = h.index;
+                opt.textContent = h.name;
+                if (h.index === data.hoja_sugerida) opt.selected = true;
+                selectHoja.appendChild(opt);
+            });
+        } else {
+            grupoHoja.style.display = 'none';
+        }
+    })
+    .catch(() => {
+        grupoHoja.style.display = 'none';
+    });
+});
+
+// Manejo del formulario de carga masiva (Excel / CSV)
 document.getElementById('formCSV').addEventListener('submit', function(e) {
     e.preventDefault();
     const btn = document.getElementById('btnProcesarCSV');
+    const btnCancelar = document.getElementById('btnCancelarCSV');
+    const estadoCarga = document.getElementById('estadoCargaMasiva');
+
     btn.disabled = true;
+    btnCancelar.disabled = true;
     btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Procesando...';
+    estadoCarga.style.display = 'block';
 
     const formData = new FormData(this);
 
@@ -512,26 +678,114 @@ document.getElementById('formCSV').addEventListener('submit', function(e) {
         body: formData,
         headers: { 'X-Requested-With': 'XMLHttpRequest' }
     })
-    .then(res => res.json())
-    .then(data => {
-        if(data.status === 'success') {
-            $('#modalCSV').modal('hide');
-            mostrarAlerta('success', data.message);
-            setTimeout(() => { window.location.reload(); }, 1500);
-        } else {
-            $('#modalCSV').modal('hide');
-            mostrarAlerta('error', data.message || 'Error desconocido');
-            btn.disabled = false;
-            btn.innerHTML = 'Procesar Archivo';
-        }
+    .then(async res => {
+        const data = await res.json();
+        return { ok: res.ok, data };
+    })
+    .then(({ ok, data }) => {
+        $('#modalCSV').modal('hide');
+        btn.disabled = false;
+        btnCancelar.disabled = false;
+        btn.innerHTML = '<i class="fas fa-upload"></i> Iniciar Carga Masiva';
+        estadoCarga.style.display = 'none';
+
+        mostrarResultadoImportacion(data.status === 'success', data);
     })
     .catch(err => {
         console.error(err);
         $('#modalCSV').modal('hide');
-        mostrarAlerta('error', 'Error de conexión al subir el archivo');
         btn.disabled = false;
-        btn.innerHTML = 'Procesar Archivo';
+        btnCancelar.disabled = false;
+        btn.innerHTML = '<i class="fas fa-upload"></i> Iniciar Carga Masiva';
+        estadoCarga.style.display = 'none';
+        mostrarAlerta('error', 'Error de conexión al subir o procesar el archivo.');
     });
+});
+
+function escapeHtml(str) {
+    if (str === null || str === undefined) return '';
+    return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}
+
+function mostrarResultadoImportacion(exito, data) {
+    const header = document.getElementById('resHeader');
+    const titulo = document.getElementById('resTitulo');
+    const mensaje = document.getElementById('resMensaje');
+    const tarjetas = document.getElementById('resTarjetas');
+    const omitidasSeccion = document.getElementById('resOmitidasSeccion');
+    const omitidasBody = document.getElementById('resOmitidasBody');
+    const btnCerrar = document.getElementById('btnCerrarResultado');
+
+    ultimasOmitidas = Array.isArray(data.omitidas) ? data.omitidas : [];
+    recargarAlCerrarResultado = exito;
+
+    if (exito && data.resumen) {
+        header.style.background = 'linear-gradient(90deg, #276749 0%, #2f855a 100%)';
+        titulo.innerHTML = '<i class="fas fa-check-circle"></i> ¡Proceso de Carga Inicial Terminado!';
+        mensaje.innerHTML = `La carga masiva en <strong>${escapeHtml(data.resumen.empresa)}</strong> ha finalizado correctamente.`;
+        tarjetas.style.display = 'flex';
+        document.getElementById('resLotes').textContent = data.resumen.lotes_creados.toLocaleString();
+        document.getElementById('resPiezas').textContent = data.resumen.piezas_creadas.toLocaleString();
+        document.getElementById('resProductos').textContent = data.resumen.productos_actualizados.toLocaleString();
+        document.getElementById('resMetros').textContent = Number(data.resumen.total_metros).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        document.getElementById('resLibras').textContent = Number(data.resumen.total_libras).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        document.getElementById('resOmitidasCount').textContent = data.resumen.filas_omitidas.toLocaleString();
+        btnCerrar.innerHTML = '<i class="fas fa-check"></i> Aceptar y Actualizar';
+    } else {
+        header.style.background = 'linear-gradient(90deg, #9b2c2c 0%, #c53030 100%)';
+        titulo.innerHTML = '<i class="fas fa-times-circle"></i> No se completó la carga';
+        mensaje.textContent = data.message || 'Ocurrió un error al procesar el archivo.';
+        tarjetas.style.display = 'none';
+        btnCerrar.innerHTML = '<i class="fas fa-times"></i> Cerrar';
+    }
+
+    if (ultimasOmitidas.length > 0) {
+        omitidasSeccion.style.display = 'block';
+        document.getElementById('resOmitidasTituloCount').textContent = ultimasOmitidas.length;
+        omitidasBody.innerHTML = ultimasOmitidas.map(o => `
+            <tr>
+                <td>${escapeHtml(o.fila)}</td>
+                <td><code>${escapeHtml(o.codigo)}</code></td>
+                <td>${escapeHtml(o.longitud)}</td>
+                <td>${escapeHtml(o.cantidad)}</td>
+                <td style="color: #fbd38d;">${escapeHtml(o.motivo)}</td>
+            </tr>
+        `).join('');
+    } else {
+        omitidasSeccion.style.display = 'none';
+        omitidasBody.innerHTML = '';
+    }
+
+    $('#modalResultadoImportacion').modal('show');
+}
+
+document.getElementById('btnCerrarResultado').addEventListener('click', function() {
+    $('#modalResultadoImportacion').modal('hide');
+    if (recargarAlCerrarResultado) {
+        window.location.reload();
+    }
+});
+
+document.getElementById('btnDescargarOmitidas').addEventListener('click', function() {
+    if (!ultimasOmitidas.length) return;
+    const filas = [['Fila', 'Codigo', 'Longitud', 'Cantidad', 'Motivo']];
+    ultimasOmitidas.forEach(o => {
+        filas.push([o.fila, o.codigo, o.longitud ?? '', o.cantidad ?? '', o.motivo]);
+    });
+    const csv = '\uFEFF' + filas.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'filas_omitidas_inventario_inicial.csv';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
 });
 
 // --- NUEVA FUNCIÓN: CARGAR PRODUCTOS EN CASCADA ---
