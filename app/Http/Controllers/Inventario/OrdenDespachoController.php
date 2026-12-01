@@ -81,9 +81,8 @@ class OrdenDespachoController extends Controller
             ->orderBy('u.nombre')
             ->get();
 
-        // Correlativo orden global (para evitar conflictos de clave única entre empresas)
-        $ultimoId = OrdenDespacho::max('id_orden_despacho') ?? 0;
-        $numeroOrden = 'OD-' . str_pad($ultimoId + 1, 6, '0', STR_PAD_LEFT);
+        // Correlativo orden global (calculado en base al mayor número real existente)
+        $numeroOrden = $this->generarSiguienteNumeroOrden();
 
         return view('inventario.despacho.create', compact(
             'familias',
@@ -91,6 +90,28 @@ class OrdenDespachoController extends Controller
             'vendedores',
             'numeroOrden'
         ));
+    }
+
+    /**
+     * Genera el siguiente número de orden global libre (evita colisiones 1062 entre empresas o usuarios simultáneos).
+     */
+    private function generarSiguienteNumeroOrden(): string
+    {
+        $maxId = (int) (DB::table('ordenes_despacho')->max('id_orden_despacho') ?? 0);
+        $maxNum = (int) (DB::table('ordenes_despacho')
+            ->where('numero_orden', 'LIKE', 'OD-%')
+            ->select(DB::raw("MAX(CAST(SUBSTRING(numero_orden, 4) AS UNSIGNED)) as max_num"))
+            ->value('max_num') ?? 0);
+
+        $siguiente = max($maxId, $maxNum) + 1;
+        $numero = 'OD-' . str_pad($siguiente, 6, '0', STR_PAD_LEFT);
+
+        while (DB::table('ordenes_despacho')->where('numero_orden', $numero)->exists()) {
+            $siguiente++;
+            $numero = 'OD-' . str_pad($siguiente, 6, '0', STR_PAD_LEFT);
+        }
+
+        return $numero;
     }
 
     /**
@@ -111,8 +132,15 @@ class OrdenDespachoController extends Controller
             $tipoGuardado = $request->input('tipo_guardado', 'despacho');
             $estado = ($tipoGuardado === 'cotizacion') ? 'COTIZACION' : 'FINALIZADA';
 
+            // Si otro usuario/empresa ya tomó ese número de orden mientras se llenaba el formulario,
+            // asignamos automáticamente el siguiente correlativo libre dentro de la transacción.
+            $numeroOrdenFinal = trim($request->numero_orden);
+            if ($numeroOrdenFinal === '' || DB::table('ordenes_despacho')->where('numero_orden', $numeroOrdenFinal)->lockForUpdate()->exists()) {
+                $numeroOrdenFinal = $this->generarSiguienteNumeroOrden();
+            }
+
             $orden = OrdenDespacho::create([
-                'numero_orden'  => $request->numero_orden,
+                'numero_orden'  => $numeroOrdenFinal,
                 'fecha'         => $request->fecha,
                 'id_cliente'    => $request->id_cliente,
                 'id_usuario'    => $request->id_usuario ?? session('idUsuario'),
