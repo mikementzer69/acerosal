@@ -20,6 +20,7 @@ class EtiquetaPiezaController extends Controller
 
         // Calidades activas
         $familias = DB::table('familias')
+            ->where('id_empresa', session('idEmpresa'))
             ->where('inactivo', 0)
             ->orderBy('nombre')
             ->get();

@@ -47,7 +47,8 @@ class ProductoController extends Controller
             $idUbicacion // ✅ PASAMOS EL FILTRO AL MODELO
         );
 
-        $familias = Familia::where('inactivo', 0)
+        $familias = Familia::where('id_empresa', session('idEmpresa'))
+            ->where('inactivo', 0)
             ->orderBy('nombre')
             ->get();
 
@@ -67,7 +68,8 @@ class ProductoController extends Controller
     ========================== */
     public function crear()
     {
-        $familias = Familia::where('inactivo', 0)
+        $familias = Familia::where('id_empresa', session('idEmpresa'))
+            ->where('inactivo', 0)
             ->orderBy('nombre')
             ->get();
 
@@ -124,7 +126,8 @@ class ProductoController extends Controller
         $producto = Producto::where('id_empresa', session('idEmpresa'))
             ->findOrFail($id);
 
-        $familias = Familia::where('inactivo', 0)
+        $familias = Familia::where('id_empresa', session('idEmpresa'))
+            ->where('inactivo', 0)
             ->orderBy('nombre')
             ->get();
 

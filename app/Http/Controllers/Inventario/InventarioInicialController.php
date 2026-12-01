@@ -13,8 +13,12 @@ class InventarioInicialController extends Controller
 
     public function index()
     {
-        // 1. Traemos las familias (Sin filtro de empresa porque no lleva el campo)
-        $familias = DB::table('familias')->get(['id_familia', 'nombre']);
+        // 1. Traemos las familias filtradas por la empresa logueada
+        $familias = DB::table('familias')
+            ->where('id_empresa', session('idEmpresa'))
+            ->where('inactivo', 0)
+            ->orderBy('nombre')
+            ->get(['id_familia', 'nombre']);
 
         $productos = [];
 

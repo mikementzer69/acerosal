@@ -414,7 +414,11 @@ class InventarioAjusteController extends Controller
 
     public function indexKardex(Request $request)
     {
-        $familias = DB::table('familias')->get();
+        $familias = DB::table('familias')
+            ->where('id_empresa', session('idEmpresa'))
+            ->where('inactivo', 0)
+            ->orderBy('nombre')
+            ->get();
         $idProducto = $request->id_producto;
         $fechaInicio = $request->fecha_inicio;
         $fechaFin = $request->fecha_fin;

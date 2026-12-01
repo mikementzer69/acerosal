@@ -57,8 +57,10 @@ class OrdenDespachoController extends Controller
      */
     public function create()
     {
-        // Familias (Globales según indicación previa)
+        // Familias filtradas por empresa
         $familias = DB::table('familias')
+            ->where('id_empresa', session('idEmpresa'))
+            ->where('inactivo', 0)
             ->orderBy('nombre')
             ->get();
 

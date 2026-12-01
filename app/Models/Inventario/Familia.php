@@ -12,6 +12,7 @@ class Familia extends Model
     public $timestamps = false;
 
     protected $fillable = [
+        'id_empresa',
         'codigo',
         'nombre',
         'descripcion',
@@ -29,6 +30,7 @@ class Familia extends Model
     public static function insertar(array $d)
     {
         return self::create([
+            'id_empresa'        => $d['id_empresa'] ?? session('idEmpresa'),
             'codigo'            => trim($d['codigo']),
             'nombre'            => trim($d['nombre']),
             'descripcion'       => $d['descripcion'] ?? '',
@@ -47,6 +49,7 @@ class Familia extends Model
     public static function actualizarInline(int $id, array $d)
     {
         return self::where('id_familia', $id)
+            ->where('id_empresa', session('idEmpresa'))
             ->update([
                 'codigo'            => trim($d['codigo']),
                 'nombre'            => trim($d['nombre']),
@@ -65,6 +68,7 @@ class Familia extends Model
     public static function eliminarLogico(int $id)
     {
         return self::where('id_familia', $id)
+            ->where('id_empresa', session('idEmpresa'))
             ->update(['inactivo' => 1]);
     }
 
@@ -75,7 +79,8 @@ public static function buscarConPaginacion(string $nombre = null, int $limit = 1
 {
     $nombre = $nombre ?? ''; // fuerza string
 
-    return self::where('inactivo', 0)
+    return self::where('id_empresa', session('idEmpresa'))
+        ->where('inactivo', 0)
         ->when($nombre !== '', function ($q) use ($nombre) {
             $q->where('nombre', 'LIKE', "%{$nombre}%");
         })
@@ -89,7 +94,8 @@ public static function buscarConPaginacion(string $nombre = null, int $limit = 1
     ============================= */
     public static function obtenerTodosIncluyendoEliminados()
     {
-        return self::orderBy('inactivo', 'ASC')
+        return self::where('id_empresa', session('idEmpresa'))
+            ->orderBy('inactivo', 'ASC')
             ->orderBy('nombre', 'ASC')
             ->get();
     }

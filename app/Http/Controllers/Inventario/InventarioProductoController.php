@@ -142,8 +142,12 @@ class InventarioProductoController extends Controller
     // 6. CARGA INICIAL DEL INDEX (Sin mostrar datos hasta que el usuario filtre)
     public function index(Request $request)
     {
-        // Familias (Globales, pero podrías filtrarlas si tuvieran id_empresa)
-        $familias = DB::table('familias')->where('inactivo', 0)->get();
+        // Familias filtradas por empresa
+        $familias = DB::table('familias')
+            ->where('id_empresa', session('idEmpresa'))
+            ->where('inactivo', 0)
+            ->orderBy('nombre')
+            ->get();
 
         $tieneFiltros = $request->filled('id_familia') || $request->filled('id_producto') || $request->filled('busqueda');
 

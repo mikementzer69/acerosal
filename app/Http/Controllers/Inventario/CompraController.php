@@ -126,7 +126,7 @@ class CompraController extends Controller
             ->orderBy('nombre')
             ->get();
 
-        $familias = Familia::where('inactivo', 0)->orderBy('nombre')->get();
+        $familias = Familia::where('id_empresa', session('idEmpresa'))->where('inactivo', 0)->orderBy('nombre')->get();
 
         $costos = Costos::where('inactivo', 0)
             ->orderBy('nombre')
@@ -395,7 +395,7 @@ class CompraController extends Controller
         ->findOrFail($id);
 
         $proveedores = Proveedor::all();
-        $familias    = Familia::all();
+        $familias    = Familia::where('id_empresa', session('idEmpresa'))->where('inactivo', 0)->orderBy('nombre')->get();
         $costos      = Costos::all();
 
         return view('compras.edit', compact('compra', 'proveedores', 'familias', 'costos'));

@@ -45,7 +45,7 @@ class FamiliaController extends Controller
         }
 
         $request->validate([
-            'codigo'            => ['required', 'string', 'max:50', Rule::unique('familias', 'codigo')->where('inactivo', 0)],
+            'codigo'            => ['required', 'string', 'max:50', Rule::unique('familias', 'codigo')->where('id_empresa', session('idEmpresa'))->where('inactivo', 0)],
             'nombre'            => 'required|string|max:255',
             'descripcion'       => 'nullable|string',
             'detalle_color'     => 'nullable|string|max:50',
@@ -57,6 +57,7 @@ class FamiliaController extends Controller
 
         try {
             Familia::insertar([
+                'id_empresa'        => session('idEmpresa'),
                 'codigo'            => $request->codigo,
                 'nombre'            => $request->nombre,
                 'descripcion'       => $request->descripcion,
@@ -80,7 +81,7 @@ class FamiliaController extends Controller
     ============================ */
     public function editar($id)
     {
-        $familia = Familia::findOrFail($id);
+        $familia = Familia::where('id_empresa', session('idEmpresa'))->findOrFail($id);
 
         return view('inventario.familia.editar', compact('familia'));
     }
@@ -100,7 +101,7 @@ class FamiliaController extends Controller
         }
 
         $request->validate([
-            'codigo'            => ['required', 'string', 'max:50', Rule::unique('familias', 'codigo')->ignore($id, 'id_familia')->where('inactivo', 0)],
+            'codigo'            => ['required', 'string', 'max:50', Rule::unique('familias', 'codigo')->ignore($id, 'id_familia')->where('id_empresa', session('idEmpresa'))->where('inactivo', 0)],
             'nombre'            => 'required|string|max:255',
             'descripcion'       => 'nullable|string',
             'detalle_color'     => 'nullable|string|max:50',
@@ -111,7 +112,7 @@ class FamiliaController extends Controller
         ]);
 
         try {
-            $familiaActual = Familia::findOrFail($id);
+            $familiaActual = Familia::where('id_empresa', session('idEmpresa'))->findOrFail($id);
             $ubicacion = $request->has('ubicacion') ? $request->ubicacion : $familiaActual->ubicacion;
 
             Familia::actualizarInline($id, [
