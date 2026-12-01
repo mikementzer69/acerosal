@@ -58,6 +58,16 @@
         {{-- UBICACIÓN --}}
 
         <div style="display: flex; gap: 15px; width: 100%;">
+            {{-- COSTO --}}
+            <div class="form-group" style="flex: 1;">
+                <label>Costo ($/lb)</label>
+                <input type="number"
+                       step="any"
+                       min="0"
+                       name="costo"
+                       value="{{ old('costo', 0) }}">
+            </div>
+
             {{-- PRECIO LISTA --}}
             <div class="form-group" style="flex: 1;">
                 <label>Precio de Lista</label>

@@ -18,6 +18,7 @@ class Familia extends Model
         'descripcion',
         'detalle_color',
         'ubicacion',
+        'costo',
         'precio_lista',
         'precio_especial',
         'precio_autorizado',
@@ -36,6 +37,7 @@ class Familia extends Model
             'descripcion'       => $d['descripcion'] ?? '',
             'detalle_color'     => !empty($d['detalle_color']) ? $d['detalle_color'] : '#000000',
             'ubicacion'         => $d['ubicacion'] ?? null,
+            'costo'             => isset($d['costo']) && $d['costo'] !== '' ? floatval($d['costo']) : 0,
             'precio_lista'      => isset($d['precio_lista']) && $d['precio_lista'] !== '' ? floatval($d['precio_lista']) : 0,
             'precio_especial'   => isset($d['precio_especial']) && $d['precio_especial'] !== '' ? floatval($d['precio_especial']) : 0,
             'precio_autorizado' => !empty($d['precio_autorizado']) ? $d['precio_autorizado'] : 'N',
@@ -56,6 +58,7 @@ class Familia extends Model
                 'descripcion'       => $d['descripcion'] ?? '',
                 'detalle_color'     => !empty($d['detalle_color']) ? $d['detalle_color'] : '#000000',
                 'ubicacion'         => $d['ubicacion'] ?? null,
+                'costo'             => isset($d['costo']) && $d['costo'] !== '' ? floatval($d['costo']) : 0,
                 'precio_lista'      => isset($d['precio_lista']) && $d['precio_lista'] !== '' ? floatval($d['precio_lista']) : 0,
                 'precio_especial'   => isset($d['precio_especial']) && $d['precio_especial'] !== '' ? floatval($d['precio_especial']) : 0,
                 'precio_autorizado' => !empty($d['precio_autorizado']) ? $d['precio_autorizado'] : 'N'

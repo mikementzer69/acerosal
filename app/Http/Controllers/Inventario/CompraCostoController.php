@@ -103,6 +103,14 @@ class CompraCostoController extends Controller
                     ->where('eliminado', 0)
                     ->get();
 
+                // Obtener costo actual de la familia en la empresa
+                $costoActualFamilia = floatval(
+                    DB::table('familias')
+                        ->where('id_familia', $idFamilia)
+                        ->where('id_empresa', $idEmpresa)
+                        ->value('costo') ?? 0
+                );
+
                 // A. Valor y peso que ya existía en bodega SOLO de los productos involucrados en esta compra
                 $pesoViejoFamilia = 0;
                 $valorBodegaViejaFamilia = 0;
@@ -117,8 +125,12 @@ class CompraCostoController extends Controller
                     $pesoActualProd = floatval($prodFam->peso_total_libras);
                     $pesoViejoProd = max(0, $pesoActualProd - $pesoNuevoProd);
 
+                    $costoInicial = ($costoActualFamilia > 0)
+                        ? $costoActualFamilia
+                        : floatval($prodFam->precio_unitario_bodega);
+
                     $pesoViejoFamilia += $pesoViejoProd;
-                    $valorBodegaViejaFamilia += ($pesoViejoProd * floatval($prodFam->precio_unitario_bodega));
+                    $valorBodegaViejaFamilia += ($pesoViejoProd * $costoInicial);
                 }
 
                 // B. Valor de la entrada nueva de la familia (Mercadería + Flete/Costos proporcionales)
@@ -139,7 +151,15 @@ class CompraCostoController extends Controller
                     $nuevoCostoFamilia = round(floatval($fam->precio_unitario_bodega), 4);
                 }
 
-                // D. Replicar el precio_unitario_bodega en TODOS los productos de esta familia
+                // D. Actualizar el costo en la tabla familias (por empresa)
+                DB::table('familias')
+                    ->where('id_familia', $idFamilia)
+                    ->where('id_empresa', $idEmpresa)
+                    ->update([
+                        'costo' => $nuevoCostoFamilia
+                    ]);
+
+                // E. Replicar el precio_unitario_bodega en TODOS los productos de esta familia
                 DB::table('productos')
                     ->where('id_familia', $idFamilia)
                     ->where('id_empresa', $idEmpresa)
