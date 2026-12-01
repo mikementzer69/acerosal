@@ -480,7 +480,13 @@
                                 </td>
 
                                 <td style="text-align: center;">{{ $d->lote->codigo ?? '-' }}</td>
-                                <td style="text-align: center;">{{ $d->pieza->codigo ?? '-' }}</td>
+                                <td style="text-align: center;">
+                                    @if($d->pieza)
+                                        {{ $d->pieza->codigo }} - {{ number_format(floatval($d->pieza->cantidad_metros_actual ?? 0), 4) }} m
+                                    @else
+                                        -
+                                    @endif
+                                </td>
 
                                 {{-- COLUMNA: UBICACIÓN --}}
                                 <td style="text-align: center;">
