@@ -128,17 +128,27 @@
 
             <div>
                 <label for="id_vendedor">Vendedor:</label>
-                <select id="id_vendedor" name="id_vendedor" class="search-input" style="min-width: 185px;">
-                    <option value="">-- Todos los vendedores --</option>
-                    @foreach($reporte['vendedores_disponibles'] as $vend)
-                        <option value="{{ $vend['id'] }}" {{ (string)$filtros['id_vendedor'] === (string)$vend['id'] ? 'selected' : '' }}>
-                            {{ $vend['nombre'] }}
+                @if(!empty($esVendedor))
+                    <input type="hidden" name="id_vendedor" value="{{ $filtros['id_vendedor'] }}">
+                    <input type="text"
+                           id="id_vendedor"
+                           class="search-input"
+                           style="min-width: 185px; opacity: 0.85; cursor: not-allowed;"
+                           value="{{ $nombreVendedorLogueado ?: session('nombreUsuario') }}"
+                           readonly>
+                @else
+                    <select id="id_vendedor" name="id_vendedor" class="search-input" style="min-width: 185px;">
+                        <option value="">-- Todos los vendedores --</option>
+                        @foreach($reporte['vendedores_disponibles'] as $vend)
+                            <option value="{{ $vend['id'] }}" {{ (string)$filtros['id_vendedor'] === (string)$vend['id'] ? 'selected' : '' }}>
+                                {{ $vend['nombre'] }}
+                            </option>
+                        @endforeach
+                        <option value="SIN_VENDEDOR" {{ $filtros['id_vendedor'] === 'SIN_VENDEDOR' ? 'selected' : '' }}>
+                            Sin Vendedor Asignado
                         </option>
-                    @endforeach
-                    <option value="SIN_VENDEDOR" {{ $filtros['id_vendedor'] === 'SIN_VENDEDOR' ? 'selected' : '' }}>
-                        Sin Vendedor Asignado
-                    </option>
-                </select>
+                    </select>
+                @endif
             </div>
 
             <div style="justify-content: flex-end; padding-bottom: 8px;">

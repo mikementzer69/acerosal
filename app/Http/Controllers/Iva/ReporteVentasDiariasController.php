@@ -19,11 +19,39 @@ class ReporteVentasDiariasController extends Controller
     }
 
     /**
+     * Determina si el usuario autenticado tiene rol de Vendedor (id_rol = 3).
+     */
+    private function esVendedor(): bool
+    {
+        return auth()->check() && (int) auth()->user()->id_rol === 3;
+    }
+
+    /**
+     * Si el usuario logueado es Vendedor, fuerza el filtro id_vendedor a su propio id_usuario
+     * en pantalla, PDF y Excel para que únicamente pueda ver sus propias ventas.
+     */
+    private function aplicarRestriccionVendedor(array $filtros): array
+    {
+        if ($this->esVendedor()) {
+            $idUsuario = auth()->user()->id_usuario ?? session('idUsuario');
+            $filtros['id_vendedor'] = (string) $idUsuario;
+        }
+
+        return $filtros;
+    }
+
+    /**
      * Vista principal del Informe de Ventas Diarias según Facturación Electrónica (DTE).
      */
     public function index(VentasDiariasFilterRequest $request)
     {
-        $reporte = $this->reportService->generar($request->validated());
+        $esVendedor = $this->esVendedor();
+        $filtros = $this->aplicarRestriccionVendedor($request->validated());
+        $reporte = $this->reportService->generar($filtros);
+
+        $nombreVendedorLogueado = $esVendedor
+            ? trim((auth()->user()->nombre ?? '') . ' ' . (auth()->user()->apellidos ?? ''))
+            : null;
 
         $todosRegistros = $reporte['registros'];
         $perPage = 10;
@@ -41,7 +69,12 @@ class ReporteVentasDiariasController extends Controller
             ]
         );
 
-        return view('iva.reportes.ventas_diarias', compact('reporte', 'registrosPaginados'));
+        return view('iva.reportes.ventas_diarias', compact(
+            'reporte',
+            'registrosPaginados',
+            'esVendedor',
+            'nombreVendedorLogueado'
+        ));
     }
 
     /**
@@ -49,7 +82,8 @@ class ReporteVentasDiariasController extends Controller
      */
     public function exportPdf(VentasDiariasFilterRequest $request)
     {
-        $reporte = $this->reportService->generar($request->validated());
+        $filtros = $this->aplicarRestriccionVendedor($request->validated());
+        $reporte = $this->reportService->generar($filtros);
 
         $fIni = str_replace('-', '', $reporte['filtros']['fecha_inicio']);
         $fFin = str_replace('-', '', $reporte['filtros']['fecha_fin']);
@@ -66,7 +100,8 @@ class ReporteVentasDiariasController extends Controller
      */
     public function exportExcel(VentasDiariasFilterRequest $request)
     {
-        $reporte = $this->reportService->generar($request->validated());
+        $filtrosReq = $this->aplicarRestriccionVendedor($request->validated());
+        $reporte = $this->reportService->generar($filtrosReq);
         $exporter = new SimpleXlsxExporter();
 
         $empresa = $reporte['empresa'];
