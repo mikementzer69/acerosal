@@ -529,6 +529,21 @@ document.getElementById('formInicial').addEventListener('submit', function(e) {
     const prod = document.getElementById('id_producto').value;
     if(!prod) { mostrarAlerta('error', 'Seleccione un producto'); return; }
 
+    if (!relacionActual || relacionActual <= 0) {
+        const msgPeso = 'Este producto no tiene configurado su Peso (LB/MTS). Configúrelo primero en el catálogo de Productos antes de ingresar inventario.';
+        mostrarAlerta('error', msgPeso);
+        if (typeof Swal !== 'undefined') {
+            Swal.fire({
+                icon: 'warning',
+                title: 'Producto sin Peso configurado',
+                text: msgPeso,
+                background: '#1f2937',
+                color: '#f3f4f6'
+            });
+        }
+        return;
+    }
+
     const boton = this.querySelector('button[type="submit"]');
     boton.disabled = true;
     boton.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Procesando...';
@@ -908,6 +923,7 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     const selectProducto = document.getElementById('id_producto');
+    const btnGuardar = document.querySelector('#formInicial button[type="submit"]');
     selectProducto.addEventListener('change', function() {
         const selectedOption = this.options[this.selectedIndex];
         // Validamos que exista la opción seleccionada (evita errores al limpiar el select)
@@ -915,6 +931,18 @@ document.addEventListener('DOMContentLoaded', function() {
             relacionActual = parseFloat(selectedOption.getAttribute('data-relacion')) || 0;
             document.getElementById('info-factor').textContent = relacionActual.toFixed(4);
             recalcularTodaLaTabla();
+
+            if (relacionActual <= 0) {
+                mostrarAlerta('error', 'Este producto no tiene Peso (LB/MTS) configurado. Debe asignarle peso en el catálogo de Productos para poder cargar inventario.');
+                if (btnGuardar) btnGuardar.disabled = true;
+            } else {
+                document.getElementById('alerta-container').innerHTML = '';
+                if (btnGuardar) btnGuardar.disabled = false;
+            }
+        } else {
+            relacionActual = 0;
+            document.getElementById('info-factor').textContent = '0.0000';
+            if (btnGuardar) btnGuardar.disabled = false;
         }
     });
 });

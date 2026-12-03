@@ -93,6 +93,10 @@ class InventarioInicialController extends Controller
                 throw new \Exception("El producto seleccionado no pertenece a su empresa o no existe.");
             }
 
+            if (floatval($infoProducto->peso_lb_mts ?? 0) <= 0) {
+                throw new \Exception("El producto '{$infoProducto->codigo}' no tiene configurado su Peso (LB/MTS). Configúrelo primero en el catálogo de Productos antes de ingresar inventario.");
+            }
+
             // B. CORRELATIVO LOTE
             $ultimoCorrelativo = DB::table('lotes')
                 ->where('id_empresa', session('idEmpresa'))
@@ -398,6 +402,18 @@ class InventarioInicialController extends Controller
                 }
 
                 $producto = $productosPorCodigo[$claveCodigo];
+
+                if (floatval($producto->peso_lb_mts ?? 0) <= 0) {
+                    $omitidas[] = [
+                        'fila' => $numFila,
+                        'codigo' => $rawCodigo,
+                        'longitud' => $rawLongitud,
+                        'cantidad' => $rawCantidad,
+                        'motivo' => 'Producto sin Peso (LB/MTS) configurado en catálogo (peso_lb_mts = 0)'
+                    ];
+                    continue;
+                }
+
                 $gruposPorProducto[$producto->id_producto][] = [
                     'longitud' => $longitud,
                     'cantidad' => $cantidad,
