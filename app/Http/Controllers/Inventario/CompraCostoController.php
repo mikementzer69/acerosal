@@ -111,18 +111,20 @@ class CompraCostoController extends Controller
                         ->value('costo') ?? 0
                 );
 
-                // A. Valor y peso que ya existía en bodega SOLO de los productos involucrados en esta compra
+                // A. Valor y peso que ya existía en bodega de TODA la familia (incluyendo medidas no presentes en esta compra)
                 $pesoViejoFamilia = 0;
                 $valorBodegaViejaFamilia = 0;
 
                 foreach ($productosFamilia as $prodFam) {
-                    if (!isset($resumenEntradaProductos[$prodFam->id_producto])) {
-                        continue;
-                    }
-
-                    $pesoNuevoProd = floatval($resumenEntradaProductos[$prodFam->id_producto]->peso_nuevo);
+                    $pesoNuevoProd = isset($resumenEntradaProductos[$prodFam->id_producto])
+                        ? floatval($resumenEntradaProductos[$prodFam->id_producto]->peso_nuevo)
+                        : 0.0;
 
                     $pesoActualProd = floatval($prodFam->peso_total_libras);
+                    if ($pesoActualProd <= 0 && floatval($prodFam->stock_metros) > 0 && floatval($prodFam->peso_lb_mts) > 0) {
+                        $pesoActualProd = floatval($prodFam->stock_metros) * floatval($prodFam->peso_lb_mts);
+                    }
+
                     $pesoViejoProd = max(0, $pesoActualProd - $pesoNuevoProd);
 
                     $costoInicial = ($costoActualFamilia > 0)
