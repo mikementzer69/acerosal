@@ -16,7 +16,7 @@ class ReporteInventarioController extends Controller
         'valorizado'     => 'Inventario Valorizado',
         'retazos'        => 'Retazos / Sobrantes',
         'stock_critico'  => 'Stock Crítico y Rotación',
-        'mermas'         => 'Mermas por Corte',
+        'mermas'         => 'Tolerancia por Corte',
         'conteo_fisico'  => 'Hoja de Conteo Físico',
         'sin_movimiento' => 'Material sin Movimiento',
     ];
@@ -628,23 +628,23 @@ class ReporteInventarioController extends Controller
         }
 
         return [
-            'titulo'    => 'Reporte de Mermas por Corte',
+            'titulo'    => 'Reporte de Tolerancia por Corte',
             'subtitulo' => 'Período del ' . Carbon::parse($fechaInicio)->format('d/m/Y') . ' al ' . Carbon::parse($fechaFin)->format('d/m/Y'),
             'kpis'      => [
-                ['label' => 'Cortes con Merma', 'value' => number_format($totCortes), 'color' => '#60a5fa'],
-                ['label' => 'Merma Metros', 'value' => number_format($totMts, 4) . ' m', 'color' => '#fbbf24'],
-                ['label' => 'Merma Libras', 'value' => number_format($totLbs, 2) . ' lb', 'color' => '#a78bfa'],
-                ['label' => 'Costo Merma USD', 'value' => '$' . number_format($totCosto, 2), 'color' => '#f87171'],
+                ['label' => 'Cortes con Tolerancia', 'value' => number_format($totCortes), 'color' => '#60a5fa'],
+                ['label' => 'Tolerancia Metros', 'value' => number_format($totMts, 4) . ' m', 'color' => '#fbbf24'],
+                ['label' => 'Tolerancia Libras', 'value' => number_format($totLbs, 2) . ' lb', 'color' => '#a78bfa'],
+                ['label' => 'Costo Tolerancia USD', 'value' => '$' . number_format($totCosto, 2), 'color' => '#f87171'],
             ],
             'columnas'  => [
                 ['key' => 'familia', 'label' => 'Calidad', 'format' => 'text', 'width' => 24],
                 ['key' => 'codigo', 'label' => 'Código', 'format' => 'center', 'width' => 13],
                 ['key' => 'producto', 'label' => 'Producto / Medidas', 'format' => 'text', 'width' => 40],
                 ['key' => 'cortes', 'label' => 'N° Cortes', 'format' => 'int', 'width' => 11],
-                ['key' => 'merma_metros', 'label' => 'Merma (m)', 'format' => 'number', 'width' => 13],
-                ['key' => 'merma_libras', 'label' => 'Merma (lb)', 'format' => 'number', 'width' => 13],
+                ['key' => 'merma_metros', 'label' => 'Tolerancia (m)', 'format' => 'number', 'width' => 14],
+                ['key' => 'merma_libras', 'label' => 'Tolerancia (lb)', 'format' => 'number', 'width' => 14],
                 ['key' => 'costo', 'label' => 'Costo ($/lb)', 'format' => 'currency', 'width' => 13],
-                ['key' => 'costo_merma', 'label' => 'Costo Merma ($)', 'format' => 'currency', 'width' => 16],
+                ['key' => 'costo_merma', 'label' => 'Costo Tolerancia ($)', 'format' => 'currency', 'width' => 18],
             ],
             'filas'        => $filas,
             'fila_totales' => [
