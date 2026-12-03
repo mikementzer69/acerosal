@@ -648,7 +648,8 @@ document.getElementById('formInicial').addEventListener('submit', function(e) {
     });
 });
 
-function mostrarAlerta(tipo, msj) {
+let alertaTimeoutId = null;
+function mostrarAlerta(tipo, msj, fijo = false) {
     const color = tipo === 'success' ? '#48bb78' : '#f56565';
     const html = `
         <div style="background-color: ${color}; color: white; padding: 15px; border-radius: 8px; margin-bottom: 20px; box-shadow: 0 4px 6px rgba(0,0,0,0.2);">
@@ -658,7 +659,13 @@ function mostrarAlerta(tipo, msj) {
     const container = document.getElementById('alerta-container');
     container.innerHTML = html;
     window.scrollTo({ top: 0, behavior: 'smooth' });
-    setTimeout(() => { container.innerHTML = ''; }, 5000);
+    if (alertaTimeoutId) {
+        clearTimeout(alertaTimeoutId);
+        alertaTimeoutId = null;
+    }
+    if (!fijo) {
+        alertaTimeoutId = setTimeout(() => { container.innerHTML = ''; }, 5000);
+    }
 }
 
 let ultimasOmitidas = [];
@@ -933,9 +940,13 @@ document.addEventListener('DOMContentLoaded', function() {
             recalcularTodaLaTabla();
 
             if (relacionActual <= 0) {
-                mostrarAlerta('error', 'Este producto no tiene Peso (LB/MTS) configurado. Debe asignarle peso en el catálogo de Productos para poder cargar inventario.');
+                mostrarAlerta('error', 'Este producto no tiene Peso (LB/MTS) configurado. Debe asignarle peso en el catálogo de Productos para poder cargar inventario.', true);
                 if (btnGuardar) btnGuardar.disabled = true;
             } else {
+                if (alertaTimeoutId) {
+                    clearTimeout(alertaTimeoutId);
+                    alertaTimeoutId = null;
+                }
                 document.getElementById('alerta-container').innerHTML = '';
                 if (btnGuardar) btnGuardar.disabled = false;
             }
