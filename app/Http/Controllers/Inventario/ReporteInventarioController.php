@@ -19,6 +19,7 @@ class ReporteInventarioController extends Controller
         'mermas'         => 'Tolerancia por Corte',
         'conteo_fisico'  => 'Hoja de Conteo Físico',
         'sin_movimiento' => 'Material sin Movimiento',
+        'ajustes'        => 'Ajustes de Inventario',
     ];
 
     public function index(Request $request)
@@ -238,6 +239,7 @@ class ReporteInventarioController extends Controller
             'mermas'         => array_merge($base, $this->reporteMermas($idEmpresa, $request)),
             'conteo_fisico'  => array_merge($base, $this->reporteConteoFisico($idEmpresa, $request)),
             'sin_movimiento' => array_merge($base, $this->reporteSinMovimiento($idEmpresa, $request)),
+            'ajustes'        => array_merge($base, $this->reporteAjustes($idEmpresa, $request)),
         };
     }
 
@@ -829,6 +831,131 @@ class ReporteInventarioController extends Controller
                 'metros'      => round($totMts, 4),
                 'libras'      => round($totLbs, 2),
                 'valor_total' => round($totVal, 2),
+            ],
+        ];
+    }
+
+    /**
+     * 7. REPORTE DE AJUSTES DE INVENTARIO (AUDITORÍA DE ENTRADAS Y SALIDAS MANUALES)
+     */
+    private function reporteAjustes(int $idEmpresa, Request $request): array
+    {
+        $idFamilia = $request->input('id_familia');
+        $tipoAjuste = $request->input('tipo_ajuste');
+        $fechaInicio = $request->input('fecha_inicio') ?: now()->startOfMonth()->format('Y-m-d');
+        $fechaFin = $request->input('fecha_fin') ?: now()->format('Y-m-d');
+
+        $tiposFiltro = in_array($tipoAjuste, ['ajuste_entrada', 'ajuste_salida'], true)
+            ? [$tipoAjuste]
+            : ['ajuste_entrada', 'ajuste_salida'];
+
+        $q = DB::table('movimientos_inventario as m')
+            ->join('productos as p', 'p.id_producto', '=', 'm.id_producto')
+            ->join('familias as f', 'f.id_familia', '=', 'p.id_familia')
+            ->leftJoin('piezas as pz', 'pz.id_pieza', '=', 'm.id_pieza')
+            ->leftJoin('usuarios as u', 'u.id_usuario', '=', 'm.id_usuario')
+            ->where('m.id_empresa', $idEmpresa)
+            ->where('m.eliminado', 0)
+            ->whereIn('m.tipo', $tiposFiltro)
+            ->whereDate('m.fecha', '>=', $fechaInicio)
+            ->whereDate('m.fecha', '<=', $fechaFin)
+            ->select(
+                'm.fecha',
+                'm.tipo',
+                'f.nombre as familia',
+                'p.codigo as cod_producto',
+                'p.descripcion',
+                'p.milimetros',
+                'p.pulgadas',
+                'pz.codigo as pieza',
+                'm.cantidad as metros',
+                'm.peso as libras',
+                'm.precio_unitario_bodega as costo_mov',
+                DB::raw($this->exprCosto() . ' as costo_prod'),
+                'u.nombre as u_nombre',
+                'u.apellidos as u_apellidos',
+                'u.username as u_username',
+                'm.comentario'
+            );
+
+        if ($idFamilia) {
+            $q->where('p.id_familia', $idFamilia);
+        }
+
+        $rowsDB = $q->orderByDesc('m.fecha')->orderByDesc('m.id_movimiento')->get();
+
+        $filas = [];
+        $cantEnt = 0; $valEnt = 0.0;
+        $cantSal = 0; $valSal = 0.0;
+        $netoMts = 0.0; $netoLbs = 0.0; $netoUsd = 0.0;
+
+        foreach ($rowsDB as $r) {
+            $esEntrada = ($r->tipo === 'ajuste_entrada');
+            $signo = $esEntrada ? 1 : -1;
+            $m = abs((float) $r->metros) * $signo;
+            $lb = abs((float) $r->libras) * $signo;
+            $costo = (float) ($r->costo_mov > 0 ? $r->costo_mov : $r->costo_prod);
+            $impacto = $lb * $costo;
+
+            if ($esEntrada) {
+                $cantEnt++;
+                $valEnt += abs($impacto);
+            } else {
+                $cantSal++;
+                $valSal += abs($impacto);
+            }
+
+            $netoMts += $m;
+            $netoLbs += $lb;
+            $netoUsd += $impacto;
+
+            $usuarioTxt = trim(($r->u_nombre ?? '') . ' ' . ($r->u_apellidos ?? ''));
+            if ($usuarioTxt === '') {
+                $usuarioTxt = $r->u_username ?? 'Sistema';
+            }
+
+            $filas[] = [
+                'fecha'        => $r->fecha ? Carbon::parse($r->fecha)->format('d/m/Y H:i') : '-',
+                'tipo_label'   => $esEntrada ? 'ENTRADA' : 'SALIDA',
+                'familia'      => $r->familia,
+                'cod_producto' => $r->cod_producto,
+                'producto'     => $this->formatoProducto($r->descripcion, $r->milimetros, $r->pulgadas),
+                'pieza'        => $r->pieza ?? '-',
+                'metros'       => round($m, 4),
+                'libras'       => round($lb, 2),
+                'impacto_usd'  => round($impacto, 2),
+                'usuario'      => $usuarioTxt,
+                'comentario'   => $r->comentario ?? '-',
+            ];
+        }
+
+        return [
+            'titulo'    => 'Reporte de Ajustes de Inventario',
+            'subtitulo' => 'Período del ' . Carbon::parse($fechaInicio)->format('d/m/Y') . ' al ' . Carbon::parse($fechaFin)->format('d/m/Y'),
+            'kpis'      => [
+                ['label' => 'Total Ajustes', 'value' => number_format(count($filas)), 'color' => '#38bdf8'],
+                ['label' => "Entradas ({$cantEnt})", 'value' => '+$' . number_format($valEnt, 2), 'color' => '#34d399'],
+                ['label' => "Salidas ({$cantSal})", 'value' => '-$' . number_format($valSal, 2), 'color' => '#f87171'],
+                ['label' => 'Impacto Neto USD', 'value' => ($netoUsd >= 0 ? '+$' : '-$') . number_format(abs($netoUsd), 2), 'color' => $netoUsd >= 0 ? '#34d399' : '#f87171'],
+            ],
+            'columnas'  => [
+                ['key' => 'fecha', 'label' => 'Fecha', 'format' => 'center', 'width' => 16],
+                ['key' => 'tipo_label', 'label' => 'Tipo', 'format' => 'center', 'width' => 11],
+                ['key' => 'familia', 'label' => 'Calidad', 'format' => 'text', 'width' => 20],
+                ['key' => 'cod_producto', 'label' => 'Código', 'format' => 'center', 'width' => 12],
+                ['key' => 'producto', 'label' => 'Producto', 'format' => 'text', 'width' => 30],
+                ['key' => 'pieza', 'label' => 'Pieza', 'format' => 'center', 'width' => 20],
+                ['key' => 'metros', 'label' => 'Metros', 'format' => 'number', 'width' => 12],
+                ['key' => 'libras', 'label' => 'Libras', 'format' => 'number', 'width' => 12],
+                ['key' => 'impacto_usd', 'label' => 'Impacto ($)', 'format' => 'currency', 'width' => 14],
+                ['key' => 'usuario', 'label' => 'Usuario', 'format' => 'text', 'width' => 18],
+                ['key' => 'comentario', 'label' => 'Motivo / Comentario', 'format' => 'text', 'width' => 28],
+            ],
+            'filas'        => $filas,
+            'fila_totales' => [
+                'metros'      => round($netoMts, 4),
+                'libras'      => round($netoLbs, 2),
+                'impacto_usd' => round($netoUsd, 2),
             ],
         ];
     }

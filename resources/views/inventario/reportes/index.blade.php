@@ -15,6 +15,7 @@
         'fecha_inicio'   => request('fecha_inicio'),
         'fecha_fin'      => request('fecha_fin'),
         'dias_sin_mov'   => request('dias_sin_mov'),
+        'tipo_ajuste'    => request('tipo_ajuste'),
     ], fn($v) => $v !== null && $v !== '');
 @endphp
 
@@ -128,6 +129,7 @@
             'mermas'         => 'fa-chart-pie',
             'conteo_fisico'  => 'fa-clipboard-check',
             'sin_movimiento' => 'fa-clock-rotate-left',
+            'ajustes'        => 'fa-sliders',
         ];
     @endphp
     <div class="rep-inv-tabs">
@@ -215,6 +217,23 @@
                 <div>
                     <label for="dias_sin_mov">Días sin salidas:</label>
                     <input type="number" min="1" max="730" id="dias_sin_mov" name="dias_sin_mov" class="search-input" style="width: 130px;" value="{{ request('dias_sin_mov', '60') }}">
+                </div>
+            @elseif($tipo === 'ajustes')
+                <div>
+                    <label for="fecha_inicio">Fecha Inicio:</label>
+                    <input type="date" id="fecha_inicio" name="fecha_inicio" class="search-input" value="{{ request('fecha_inicio', now()->startOfMonth()->format('Y-m-d')) }}">
+                </div>
+                <div>
+                    <label for="fecha_fin">Fecha Fin:</label>
+                    <input type="date" id="fecha_fin" name="fecha_fin" class="search-input" value="{{ request('fecha_fin', now()->format('Y-m-d')) }}">
+                </div>
+                <div>
+                    <label for="tipo_ajuste">Tipo de Ajuste:</label>
+                    <select id="tipo_ajuste" name="tipo_ajuste" class="search-input" style="min-width: 160px;">
+                        <option value="">-- Todos --</option>
+                        <option value="ajuste_entrada" {{ request('tipo_ajuste') === 'ajuste_entrada' ? 'selected' : '' }}>Solo Entradas (+)</option>
+                        <option value="ajuste_salida" {{ request('tipo_ajuste') === 'ajuste_salida' ? 'selected' : '' }}>Solo Salidas (-)</option>
+                    </select>
                 </div>
             @endif
 
@@ -304,6 +323,8 @@
                                 <td style="text-align: {{ $align }};">
                                     @if($col['key'] === 'estado')
                                         <span class="{{ $val === 'SIN STOCK' ? 'badge-sin-stock-rep' : 'badge-bajo-rep' }}">{{ $val }}</span>
+                                    @elseif($col['key'] === 'tipo_label')
+                                        <span style="background: {{ $val === 'ENTRADA' ? '#16a34a' : '#dc2626' }}; color:#fff; font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px;">{{ $val }}</span>
                                     @elseif($fmt === 'currency')
                                         $ {{ number_format((float)$val, $col['key'] === 'costo' ? 4 : 2) }}
                                     @elseif($fmt === 'number')

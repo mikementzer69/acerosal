@@ -98,6 +98,8 @@
                         <td style="text-align: {{ $align }};">
                             @if($col['key'] === 'estado')
                                 <span class="{{ $val === 'SIN STOCK' ? 'badge-red' : 'badge-amber' }}">{{ $val }}</span>
+                            @elseif($col['key'] === 'tipo_label')
+                                <span style="background: {{ $val === 'ENTRADA' ? '#16a34a' : '#dc2626' }}; color:#fff; padding:1px 5px; border-radius:3px; font-size:7.5px; font-weight:bold;">{{ $val }}</span>
                             @elseif($fmt === 'currency')
                                 $ {{ number_format((float)$val, $col['key'] === 'costo' ? 4 : 2) }}
                             @elseif($fmt === 'number')
