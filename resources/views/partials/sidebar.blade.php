@@ -121,6 +121,12 @@
                             Cierre diario
                         </a>
                     </li>
+                    <li>
+                        <a href="{{ route('inventario.reportes.index') }}"
+                           style="{{ request()->routeIs('inventario.reportes.*') ? 'background: #2563eb; color: #fff; font-weight: 700;' : '' }}">
+                            <i class="fa-solid fa-chart-bar"></i> Reportes de Inventario
+                        </a>
+                    </li>
                 @endif
             </ul>
         </li>

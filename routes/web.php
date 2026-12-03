@@ -8,6 +8,7 @@ use App\Http\Controllers\Iva\ReporteVentasDiariasController;
 use App\Http\Controllers\Inventario\OrdenDespachoController;
 use App\Http\Controllers\Inventario\InventarioInicialController;
 use App\Http\Controllers\Inventario\EtiquetaPiezaController;
+use App\Http\Controllers\Inventario\ReporteInventarioController;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Inventario\UbicacionController;
 use App\Http\Controllers\LoginController;
@@ -213,6 +214,13 @@ Route::prefix('inventario')->group(function () {
 
     Route::post('/inventario/reconstruir', [OrdenDespachoController::class, 'reconstruirInventario'])
     ->name('inventario.reconstruir');
+
+    // Centro de Reportes de Inventario (PDF y Excel)
+    Route::prefix('inventario/reportes')->name('inventario.reportes.')->group(function () {
+        Route::get('/', [ReporteInventarioController::class, 'index'])->name('index');
+        Route::get('/pdf', [ReporteInventarioController::class, 'exportPdf'])->name('pdf');
+        Route::get('/excel', [ReporteInventarioController::class, 'exportExcel'])->name('excel');
+    });
 });
 
  /*
