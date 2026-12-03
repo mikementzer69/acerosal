@@ -15,9 +15,9 @@ class CierreInventarioController extends Controller
     ========================== */
  public function vistaCierreDiario()
 {
-    $usuario = session('usuario');
-    $idEmpresa = $usuario->id_empresa ?? 1;
-    $nombreEmpresa = $usuario->nombre_empresa ?? 'ACEROSAL';
+    $idEmpresa = (int) (session('idEmpresa') ?? 1);
+    $nombreEmpresa = session('nombreEmpresa')
+        ?? (DB::table('empresas')->where('id_empresa', $idEmpresa)->value('nombre') ?? 'ACEROSAL');
 
     $ultimoCierre = CierreDiarioLog::where('id_empresa', $idEmpresa)
                     ->where('estado', 'OK')
@@ -42,7 +42,7 @@ class CierreInventarioController extends Controller
     ========================== */
   public function ejecutarCierreDiario(Request $request)
 {
-    $idEmpresa = $request->id_empresa;
+    $idEmpresa = (int) (session('idEmpresa') ?: $request->id_empresa ?: 1);
     $fechaSolicitada = $request->fecha;
     $confirmado = $request->input('confirmado') == '1';
 
@@ -64,7 +64,7 @@ class CierreInventarioController extends Controller
     }
 
     try {
-        DB::select("CALL cierre_inventario_diario(?, ?)", [$idEmpresa, $fechaSolicitada]);
+        $resultado = DB::select("CALL cierre_inventario_diario(?, ?)", [$idEmpresa, $fechaSolicitada]);
 
         // Usamos tu variable de sesión real: idUsuario
         $idAutor = session('idUsuario') ?? 'Sistema';
