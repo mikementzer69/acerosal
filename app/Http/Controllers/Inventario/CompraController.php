@@ -483,13 +483,33 @@ class CompraController extends Controller
     {
         $request->validate([
             'id_proveedor' => 'required',
-            'numero_factura' => 'required',
             'fecha_ingreso' => 'required|date',
             'tasa_cambio' => 'required|numeric',
         ]);
 
+        $idEmpresa = session('idEmpresa');
+        $idUsuario = session('idUsuario');
+
         // 🔐 Verificamos propiedad antes de actualizar
-        $compra = Compra::where('id_empresa', session('idEmpresa'))->findOrFail($id);
+        $compra = Compra::where('id_empresa', $idEmpresa)->findOrFail($id);
+
+        if ((int) $compra->eliminado === 1) {
+            return redirect()->back()->with('error', 'No se puede modificar una compra anulada.');
+        }
+
+        // Verificamos si ya fue descargada a bodega
+        $tieneLotes = Lote::where('id_compra', $compra->id_compra)
+            ->where('id_empresa', $idEmpresa)
+            ->where('eliminado', 0)
+            ->exists();
+        $tieneMovimientos = Schema::hasTable('movimientos_inventario')
+            && DB::table('movimientos_inventario')
+                ->where('id_compra', $compra->id_compra)
+                ->where('id_empresa', $idEmpresa)
+                ->exists();
+        $puedeModificarDetalle = !$tieneLotes
+            && !$tieneMovimientos
+            && (int) ($compra->nueva_compra ?? 1) === 1;
 
         try {
             if (empty($request->id_producto) || count(array_filter($request->id_producto)) === 0) {
@@ -498,17 +518,170 @@ class CompraController extends Controller
 
             DB::beginTransaction();
 
+            $tipoFacturacion = $request->input('tipo_facturacion', $compra->tipo_facturacion ?? 'unica');
+            $numeroFacturaGeneral = trim((string) $request->numero_factura);
+            if ($tipoFacturacion === 'multiple' && $numeroFacturaGeneral === '') {
+                $numeroFacturaGeneral = 'FACTURAS MÚLTIPLES';
+            }
+
             $compra->id_proveedor = $request->id_proveedor;
-            $compra->numero_factura = $request->numero_factura;
+            $compra->numero_factura = $numeroFacturaGeneral ?: $compra->numero_factura;
             $compra->fecha_ingreso = $request->fecha_ingreso;
             $compra->fecha_emision_factura = $request->fecha_emision_factura;
             $compra->tasa_cambio = $request->tasa_cambio;
+            if (Schema::hasColumn('compras', 'tipo_facturacion')) {
+                $compra->tipo_facturacion = $tipoFacturacion;
+            }
             $compra->save();
+
+            // Si aún NO se descarga a bodega, actualizamos también productos, costos, familias y totales
+            if ($puedeModificarDetalle) {
+                CompraProducto::where('id_compra', $compra->id_compra)
+                    ->where('id_empresa', $idEmpresa)
+                    ->delete();
+                CompraCosto::where('id_compra', $compra->id_compra)
+                    ->where('id_empresa', $idEmpresa)
+                    ->delete();
+                CompraFamilia::where('id_compra', $compra->id_compra)
+                    ->where('id_empresa', $idEmpresa)
+                    ->delete();
+
+                $tasa = (float) $request->tasa_cambio ?: 1;
+                $totalKG = 0;
+                $totalLB = 0;
+                $totalEU = 0;
+                $totalUSD = 0;
+                $productosPorFamilia = [];
+                $productosProcesados = 0;
+
+                $idsProductos = $request->input('id_producto', []);
+                $familiasProductos = $request->input('familia_producto', []);
+                $cantidades = $request->input('cantidad', []);
+                $pesosKg = $request->input('peso_kg', []);
+                $preciosEur = $request->input('precio_kg_eur', []);
+                $preciosUsd = $request->input('precio_kg_usd', []);
+
+                for ($i = 0; $i < count($idsProductos); $i++) {
+                    $idProd = (int) ($idsProductos[$i] ?? 0);
+                    if ($idProd <= 0) {
+                        continue;
+                    }
+
+                    $idFam = (int) ($familiasProductos[$i] ?? 0);
+                    if ($idFam <= 0) {
+                        $idFam = (int) (Producto::where('id_producto', $idProd)->value('id_familia') ?? 0);
+                    }
+
+                    $kg = (float) ($pesosKg[$i] ?? 0);
+                    $lb = round($kg * 2.20462262, 4);
+                    $cant = (float) ($cantidades[$i] ?? 0);
+                    $pEu = (float) ($preciosEur[$i] ?? 0);
+                    $pUsd = $pEu > 0 ? round($pEu * $tasa, 4) : (float) ($preciosUsd[$i] ?? 0);
+                    $eu = round($kg * $pEu, 2);
+                    $usd = round($kg * $pUsd, 2);
+
+                    CompraProducto::create([
+                        'id_compra'       => $compra->id_compra,
+                        'id_producto'     => $idProd,
+                        'cantidad'        => $cant,
+                        'precio_kg_eu'    => $pEu,
+                        'precio_kg_usd'   => $pUsd,
+                        'peso_kg'         => $kg,
+                        'peso_libra'      => $lb,
+                        'importe_eu'      => $eu,
+                        'importe_dolares' => $usd,
+                        'id_empresa'      => $idEmpresa,
+                        'id_usuario'      => $idUsuario,
+                    ]);
+
+                    $productosProcesados++;
+                    $totalKG += $kg;
+                    $totalLB += $lb;
+                    $totalEU += $eu;
+                    $totalUSD += $usd;
+
+                    if (!isset($productosPorFamilia[$idFam])) {
+                        $productosPorFamilia[$idFam] = ['kg' => 0, 'lb' => 0, 'eur' => 0, 'usd' => 0, 'cantidad' => 0];
+                    }
+                    $productosPorFamilia[$idFam]['kg'] += $kg;
+                    $productosPorFamilia[$idFam]['lb'] += $lb;
+                    $productosPorFamilia[$idFam]['eur'] += $eu;
+                    $productosPorFamilia[$idFam]['usd'] += $usd;
+                    $productosPorFamilia[$idFam]['cantidad'] += $cant;
+                }
+
+                if ($productosProcesados === 0) {
+                    throw new \Exception('No se procesó ningún producto válido.');
+                }
+
+                // Costos adicionales
+                $totalCostosUSD = 0;
+                $idsCostos = $request->input('id_costo', []);
+                $valoresUsd = $request->input('valor_usd', []);
+                $valoresEu = $request->input('valor_eu', []);
+                for ($j = 0; $j < count($valoresUsd); $j++) {
+                    if (empty($idsCostos[$j])) {
+                        continue;
+                    }
+                    $vUSD = (float) $valoresUsd[$j];
+                    $totalCostosUSD += $vUSD;
+
+                    CompraCosto::create([
+                        'id_compra'  => $compra->id_compra,
+                        'id_costo'   => $idsCostos[$j],
+                        'valor_usd'  => $vUSD,
+                        'valor_eu'   => (float) ($valoresEu[$j] ?? 0),
+                        'id_empresa' => $idEmpresa,
+                        'id_usuario' => $idUsuario,
+                    ]);
+                }
+
+                // Totales por familia
+                $costoPorLibra = $totalLB > 0 ? ($totalCostosUSD / $totalLB) : 0;
+                $facturasFamilia = $request->input('factura_familia', []);
+                foreach ($productosPorFamilia as $idF => $v) {
+                    $pLB = $v['lb'];
+                    $iUSD = $v['usd'];
+                    $pCIF = $pLB > 0 ? ($iUSD / $pLB) : 0;
+                    $pBodega = $pCIF + $costoPorLibra;
+                    $facturaFam = ($tipoFacturacion === 'multiple' && !empty($facturasFamilia[$idF]))
+                        ? $facturasFamilia[$idF]
+                        : $numeroFacturaGeneral;
+
+                    CompraFamilia::create([
+                        'id_compra'              => $compra->id_compra,
+                        'id_familia'             => $idF,
+                        'numero_factura'         => $facturaFam,
+                        'cantidad_total'         => $v['cantidad'],
+                        'peso_total_kg'          => $v['kg'],
+                        'peso_total_libras'      => $pLB,
+                        'importe_total_eu'       => $v['eur'],
+                        'importe_total_dolares'  => $iUSD,
+                        'precio_cif'             => $pCIF,
+                        'precio_unitario_bodega' => $pBodega,
+                        'total_familia'          => $pBodega * $pLB,
+                        'id_empresa'             => $idEmpresa,
+                        'id_usuario'             => $idUsuario,
+                    ]);
+                }
+
+                $compra->update([
+                    'peso_total_libras'        => $totalLB,
+                    'peso_total_kg'            => $totalKG,
+                    'total_costos_adicionales' => $totalCostosUSD,
+                    'costos_adicionales_libra' => $costoPorLibra,
+                    'importe_total_factura'    => $totalUSD,
+                    'total_factura'            => $totalUSD + $totalCostosUSD,
+                ]);
+            }
 
             DB::commit();
 
-            return redirect()->route('compras.index')
-                             ->with('success', 'Compra actualizada correctamente (Datos generales).');
+            $mensaje = $puedeModificarDetalle
+                ? 'Compra actualizada correctamente (productos, cantidades, costos y totales).'
+                : 'Compra actualizada (solo datos generales, ya fue descargada a bodega).';
+
+            return redirect()->route('compras.index')->with('success', $mensaje);
 
         } catch (\Exception $e) {
             DB::rollBack();
