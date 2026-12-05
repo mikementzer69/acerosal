@@ -232,6 +232,9 @@
         </div>
 
         <div class="erp-actions" style="margin-top: 40px; text-align: center;">
+            <button type="button" id="btnRefrescarPesos" class="btn-secondary" title="Consultar peso por metro actualizado de la tabla de productos y recalcular cantidades" style="padding: 12px 18px; font-size: 1rem; cursor: pointer; margin-right: 12px; background-color: #0d9488; color: white; border: none; border-radius: 4px;">
+                <i class="fa-solid fa-scale-balanced"></i> Refrescar Pesos
+            </button>
             <button type="button" id="btnGuardarBorrador" class="btn-secondary" style="padding: 12px 20px; font-size: 1rem; cursor: pointer; margin-right: 15px; background-color: #4b5563; color: white; border: none; border-radius: 4px;">
                 <i class="fa-solid fa-file-lines"></i> Guardar Borrador
             </button>
@@ -455,6 +458,195 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         });
     });
+
+    // ==========================================================
+    // 🔄 REFRESCAR PESO POR METRO DESDE TABLA DE PRODUCTOS
+    // ==========================================================
+    const urlPesosProductos = "{{ route('compras.productos.pesos') }}";
+    const btnRefrescarPesos = document.getElementById('btnRefrescarPesos');
+
+    window.refrescarPesosProductos = async function({ silencioso = false } = {}) {
+        const filas = Array.from(document.querySelectorAll('#contenedorFamilias .bloque-familia tbody tr'));
+        const ids = [];
+
+        filas.forEach(tr => {
+            const sel = tr.querySelector('.producto-select');
+            if (sel && sel.value) {
+                ids.push(sel.value);
+            }
+        });
+
+        if (ids.length === 0) {
+            if (!silencioso) {
+                Swal.fire({
+                    icon: 'info',
+                    title: 'Sin productos',
+                    text: 'Agrega al menos un producto para refrescar los pesos.',
+                    timer: 2000,
+                    showConfirmButton: false,
+                    background: '#1f2937', color: '#fff'
+                });
+            }
+            return;
+        }
+
+        const textoOriginal = btnRefrescarPesos ? btnRefrescarPesos.innerHTML : '';
+        if (btnRefrescarPesos) {
+            btnRefrescarPesos.disabled = true;
+            btnRefrescarPesos.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Actualizando...';
+        }
+
+        try {
+            const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content')
+                || document.querySelector('input[name="_token"]')?.value
+                || '';
+
+            const resp = await fetch(urlPesosProductos, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': csrfToken
+                },
+                body: JSON.stringify({ ids: [...new Set(ids)] })
+            });
+
+            if (!resp.ok) throw new Error('HTTP ' + resp.status);
+            const data = await resp.json();
+            const catalogo = data.productos || {};
+
+            const cambios = [];
+
+            filas.forEach(tr => {
+                const selectP = tr.querySelector('.producto-select');
+                const inputCant = tr.querySelector('[name="cantidad[]"]');
+                const inputKG = tr.querySelector('[name="peso_kg[]"]');
+                if (!selectP || !selectP.value || !inputCant || !inputKG) return;
+
+                const prod = catalogo[selectP.value];
+                if (!prod) return;
+
+                const nuevoPesoLbM = parseFloat(prod.peso_lb_mts) || 0;
+                const opt = selectP.options[selectP.selectedIndex];
+                const pesoAnterior = opt ? parseFloat(opt.getAttribute('data-relacion') || 0) : 0;
+
+                // Actualizar data-relacion y medidas en el <option> y fila
+                if (opt) {
+                    opt.setAttribute('data-relacion', nuevoPesoLbM);
+                    if (prod.milimetros !== undefined) opt.setAttribute('data-mm', prod.milimetros ?? '');
+                    if (prod.pulgadas !== undefined) opt.setAttribute('data-plg', prod.pulgadas ?? '');
+                }
+                const tdMm = tr.querySelector('.mm');
+                const tdPlg = tr.querySelector('.plg');
+                if (tdMm && prod.milimetros !== undefined) tdMm.value = prod.milimetros ?? '';
+                if (tdPlg && prod.pulgadas !== undefined) tdPlg.value = prod.pulgadas ?? '';
+
+                const pesoKG = parseFloat(inputKG.value) || 0;
+                const cantActual = parseFloat(inputCant.value) || 0;
+
+                if (pesoKG > 0 && nuevoPesoLbM > 0) {
+                    const nuevosMetros = Math.round(((pesoKG * 2.20462262) / nuevoPesoLbM) * 10000) / 10000;
+                    if (Math.abs(nuevosMetros - cantActual) > 0.0001) {
+                        inputCant.value = nuevosMetros.toFixed(4);
+                        inputCant.classList.add('is-auto');
+                        inputCant.style.color = '#2563eb';
+                        inputCant.style.backgroundColor = '#dcfce7';
+                        setTimeout(() => { inputCant.style.backgroundColor = ''; }, 3000);
+
+                        cambios.push({
+                            descripcion: prod.descripcion || (opt ? opt.textContent.trim() : 'Producto #' + selectP.value),
+                            cantAntes: cantActual.toFixed(4),
+                            cantDespues: nuevosMetros.toFixed(4),
+                            pesoAnterior: pesoAnterior.toFixed(4),
+                            pesoNuevo: nuevoPesoLbM.toFixed(4)
+                        });
+                    }
+                }
+            });
+
+            // Disparar recálculo general de compras.js
+            const tasaInput = document.getElementById('tasa_cambio');
+            if (tasaInput) {
+                tasaInput.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+
+            if (cambios.length > 0) {
+                const listaHtml = cambios.map(c =>
+                    `<li style="margin-bottom:6px; text-align:left;">
+                        <strong>${c.descripcion}</strong><br>
+                        <span style="color:#94a3b8; font-size:0.85em;">
+                            Metros: <del>${c.cantAntes}</del> &rarr; <strong style="color:#4ade80;">${c.cantDespues}</strong>
+                            &nbsp;|&nbsp; Peso/m: <strong>${c.pesoNuevo} lb/m</strong>
+                        </span>
+                    </li>`
+                ).join('');
+
+                Swal.fire({
+                    icon: 'success',
+                    title: `${cambios.length} ${cambios.length === 1 ? 'producto actualizado' : 'productos actualizados'}`,
+                    html: `<p style="font-size:0.9em; color:#cbd5e1; margin-bottom:10px;">
+                               Se recalcularon los metros con el peso por metro vigente en Productos:
+                           </p>
+                           <ul style="max-height:220px; overflow-y:auto; padding-left:18px; margin:0 0 10px 0;">${listaHtml}</ul>
+                           <p style="font-size:0.8em; color:#fbbf24; margin:0;">
+                               Recuerda presionar <strong>Guardar Borrador</strong> o <strong>Guardar Compra</strong> para conservar los cambios.
+                           </p>`,
+                    confirmButtonText: 'Entendido',
+                    confirmButtonColor: '#0d9488',
+                    background: '#1f2937', color: '#fff'
+                });
+            } else if (!silencioso) {
+                Swal.fire({
+                    icon: 'info',
+                    title: 'Pesos al día',
+                    text: 'Todos los productos ya coinciden con el peso por metro actual de la tabla de productos.',
+                    timer: 2400,
+                    showConfirmButton: false,
+                    background: '#1f2937', color: '#fff'
+                });
+            }
+        } catch (err) {
+            console.error('Error refrescando pesos:', err);
+            if (!silencioso) {
+                Swal.fire({
+                    icon: 'error',
+                    title: 'Error',
+                    text: 'No se pudieron consultar los pesos actualizados.',
+                    background: '#1f2937', color: '#fff'
+                });
+            }
+        } finally {
+            if (btnRefrescarPesos) {
+                btnRefrescarPesos.disabled = false;
+                btnRefrescarPesos.innerHTML = textoOriginal;
+            }
+        }
+    };
+
+    if (btnRefrescarPesos) {
+        btnRefrescarPesos.addEventListener('click', () => {
+            window.refrescarPesosProductos({ silencioso: false });
+        });
+    }
+
+    // Al retomar un borrador, verificar automáticamente si algún producto cambió de peso_lb_mts
+    if (window.serverDraftJson && document.getElementById('id_borrador')?.value) {
+        let intentos = 0;
+        const esperarRestauracion = setInterval(() => {
+            intentos++;
+            const btnRestaurar = document.getElementById('btnRestaurarBorrador');
+            const hayFilas = document.querySelectorAll('#contenedorFamilias .bloque-familia tbody tr').length > 0;
+
+            if (hayFilas && (!btnRestaurar || !btnRestaurar.disabled)) {
+                clearInterval(esperarRestauracion);
+                setTimeout(() => {
+                    window.refrescarPesosProductos({ silencioso: true });
+                }, 400);
+            } else if (intentos > 40) {
+                clearInterval(esperarRestauracion);
+            }
+        }, 250);
+    }
 });
 </script>
 @endsection

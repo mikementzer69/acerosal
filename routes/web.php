@@ -312,6 +312,9 @@ Route::prefix('compras')->group(function () {
     Route::post('/borrador/guardar', [CompraController::class, 'guardarBorrador'])
         ->name('compras.borrador.guardar');
 
+    Route::post('/productos/pesos', [CompraController::class, 'pesosProductos'])
+        ->name('compras.productos.pesos');
+
     Route::delete('/borrador/eliminar/{id}', [CompraController::class, 'eliminarBorrador'])
         ->name('compras.borrador.eliminar');
 

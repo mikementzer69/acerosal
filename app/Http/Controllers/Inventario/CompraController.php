@@ -385,6 +385,41 @@ class CompraController extends Controller
         return response()->json($respuesta);
     }
 
+    /**
+     * Devuelve el peso_lb_mts (y medidas) vigentes de una lista de productos
+     * para recalcular compras en borrador sin recargar la página.
+     */
+    public function pesosProductos(Request $request)
+    {
+        $ids = array_values(array_unique(array_filter(
+            (array) $request->input('ids', []),
+            fn($v) => is_numeric($v) && (int) $v > 0
+        )));
+
+        if (empty($ids)) {
+            return response()->json(['success' => true, 'productos' => new \stdClass()]);
+        }
+
+        $productos = Producto::where('id_empresa', session('idEmpresa'))
+            ->whereIn('id_producto', $ids)
+            ->get(['id_producto', 'descripcion', 'peso_lb_mts', 'milimetros', 'pulgadas'])
+            ->keyBy('id_producto')
+            ->map(function ($p) {
+                return [
+                    'id_producto' => (int) $p->id_producto,
+                    'descripcion' => $p->descripcion,
+                    'peso_lb_mts' => (float) $p->peso_lb_mts,
+                    'milimetros'  => $p->milimetros,
+                    'pulgadas'    => $p->pulgadas,
+                ];
+            });
+
+        return response()->json([
+            'success'   => true,
+            'productos' => $productos,
+        ]);
+    }
+
     public function edit($id)
     {
         $compra = Compra::with([
