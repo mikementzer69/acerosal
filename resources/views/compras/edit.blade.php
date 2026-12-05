@@ -420,16 +420,12 @@ function recalcularResumenEdit() {
 async function refrescarPesosCompraEdit() {
     const btn = document.getElementById('btnRefrescarPesosEdit');
     const filas = Array.from(document.querySelectorAll('#contenedorFamilias .fila-producto'));
-    const ids = filas
-        .map(tr => tr.querySelector('input[name="id_producto[]"], select[name="id_producto[]"]')?.value)
-        .filter(v => v && Number(v) > 0);
-
-    if (ids.length === 0) return;
+    if (filas.length === 0) return;
 
     const textoOrig = btn ? btn.innerHTML : '';
     if (btn) {
         btn.disabled = true;
-        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Actualizando...';
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Sincronizando...';
     }
 
     try {
@@ -437,54 +433,45 @@ async function refrescarPesosCompraEdit() {
             || document.querySelector('input[name="_token"]')?.value
             || '';
 
-        const resp = await fetch("{{ route('compras.productos.pesos') }}", {
+        const resp = await fetch("{{ route('compras.sincronizar.pesos', $compra->id_compra) }}", {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
                 'Accept': 'application/json',
                 'X-CSRF-TOKEN': csrfToken
             },
-            body: JSON.stringify({ ids: [...new Set(ids)] })
+            body: JSON.stringify({})
         });
 
-        if (!resp.ok) throw new Error('HTTP ' + resp.status);
         const data = await resp.json();
-        const catalogo = data.productos || {};
-        const cambios = [];
+        if (!resp.ok || !data.success) {
+            throw new Error(data.message || ('HTTP ' + resp.status));
+        }
+
+        const actualizados = data.actualizados || {};
+        const cambios = data.cambios || [];
 
         filas.forEach(tr => {
             const idProd = tr.querySelector('input[name="id_producto[]"], select[name="id_producto[]"]')?.value;
-            const prod = catalogo[idProd];
-            if (!prod) return;
+            const info = actualizados[idProd];
+            if (!info) return;
 
-            const nuevoPesoLbM = parseFloat(prod.peso_lb_mts) || 0;
-            tr.setAttribute('data-relacion', nuevoPesoLbM);
-
+            tr.setAttribute('data-relacion', info.peso_lb_mts || 0);
             const mmInp = tr.querySelector('.input-mm-prod');
             const plgInp = tr.querySelector('.input-plg-prod');
-            if (mmInp && prod.milimetros !== undefined) mmInp.value = prod.milimetros ?? '';
-            if (plgInp && prod.pulgadas !== undefined) plgInp.value = prod.pulgadas ?? '';
+            if (mmInp && info.milimetros !== undefined) mmInp.value = info.milimetros ?? '';
+            if (plgInp && info.pulgadas !== undefined) plgInp.value = info.pulgadas ?? '';
 
             const inputCant = tr.querySelector('.input-cantidad');
             const inputPeso = tr.querySelector('.input-peso');
-            const pesoKG = parseFloat(inputPeso?.value) || 0;
-            const cantActual = parseFloat(inputCant?.value) || 0;
-
-            if (pesoKG > 0 && nuevoPesoLbM > 0) {
-                const nuevosMetros = Math.round(((pesoKG * 2.20462262) / nuevoPesoLbM) * 10000) / 10000;
-                if (Math.abs(nuevosMetros - cantActual) > 0.0001) {
-                    inputCant.value = nuevosMetros.toFixed(4);
+            if (inputCant && info.cantidad !== undefined) {
+                const cambio = Math.abs(parseFloat(inputCant.value || 0) - parseFloat(info.cantidad || 0)) > 0.0001;
+                inputCant.value = info.cantidad;
+                if (cambio) {
                     inputCant.style.color = '#2563eb';
                     inputCant.style.fontWeight = 'bold';
                     inputCant.style.backgroundColor = '#dcfce7';
                     setTimeout(() => { inputCant.style.backgroundColor = ''; }, 3500);
-
-                    cambios.push({
-                        descripcion: prod.descripcion || tr.querySelector('.input-desc-prod')?.value || ('Producto #' + idProd),
-                        cantAntes: cantActual.toFixed(4),
-                        cantDespues: nuevosMetros.toFixed(4),
-                        pesoNuevo: nuevoPesoLbM.toFixed(4)
-                    });
                 }
             }
             if (inputPeso) calcularFila(inputPeso);
@@ -497,8 +484,8 @@ async function refrescarPesosCompraEdit() {
                 `<li style="margin-bottom:6px; text-align:left;">
                     <strong>${c.descripcion}</strong><br>
                     <span style="color:#94a3b8; font-size:0.85em;">
-                        Metros: <del>${c.cantAntes}</del> &rarr; <strong style="color:#4ade80;">${c.cantDespues}</strong>
-                        &nbsp;|&nbsp; Peso/m: <strong>${c.pesoNuevo} lb/m</strong>
+                        Metros: <del>${c.cant_antes}</del> &rarr; <strong style="color:#4ade80;">${c.cant_despues}</strong>
+                        &nbsp;|&nbsp; Peso/m: <strong>${c.peso_lb_mts} lb/m</strong>
                     </span>
                 </li>`
             ).join('');
@@ -506,33 +493,23 @@ async function refrescarPesosCompraEdit() {
             if (typeof Swal !== 'undefined') {
                 Swal.fire({
                     icon: 'success',
-                    title: `${cambios.length} ${cambios.length === 1 ? 'producto actualizado' : 'productos actualizados'}`,
-                    html: `<p style="font-size:0.9em; color:#cbd5e1; margin-bottom:10px;">Se recalcularon los metros con el peso por metro vigente en Productos:</p>
+                    title: `${cambios.length} ${cambios.length === 1 ? 'producto actualizado y guardado' : 'productos actualizados y guardados'}`,
+                    html: `<p style="font-size:0.9em; color:#cbd5e1; margin-bottom:10px;">Los metros se actualizaron directamente en la base de datos:</p>
                            <ul style="max-height:220px; overflow-y:auto; padding-left:18px; margin:0 0 10px 0;">${listaHtml}</ul>
-                           <p style="font-size:0.8em; color:#fbbf24; margin:0;">¿Deseas guardar los cambios en la base de datos ahora?</p>`,
-                    showCancelButton: true,
-                    confirmButtonText: 'Sí, guardar ahora',
-                    cancelButtonText: 'Solo revisar',
+                           <p style="font-size:0.82em; color:#4ade80; margin:0;">Ya puedes ir al módulo de <strong>Ingreso a Bodega</strong> y verás los nuevos metros.</p>`,
+                    confirmButtonText: 'Perfecto',
                     confirmButtonColor: '#0d9488',
                     background: '#1f2937', color: '#fff'
-                }).then((res) => {
-                    if (res.isConfirmed) {
-                        const formEdit = document.getElementById('formCompraEdit');
-                        if (formEdit) {
-                            empaquetarDetalleCompraEdit();
-                            formEdit.submit();
-                        }
-                    }
                 });
             } else {
-                alert(`Se actualizaron ${cambios.length} producto(s). Presiona "Actualizar Compra" para guardar.`);
+                alert(`Se actualizaron y guardaron ${cambios.length} producto(s) en la base de datos.`);
             }
         } else {
             if (typeof Swal !== 'undefined') {
                 Swal.fire({
                     icon: 'info',
                     title: 'Pesos al día',
-                    text: 'Todos los productos ya coinciden con el peso por metro actual de la tabla de productos.',
+                    text: 'Todos los productos en la base de datos ya coinciden con el peso por metro vigente.',
                     timer: 2400,
                     showConfirmButton: false,
                     background: '#1f2937', color: '#fff'
@@ -542,8 +519,12 @@ async function refrescarPesosCompraEdit() {
             }
         }
     } catch (err) {
-        console.error('Error refrescando pesos en edición:', err);
-        alert('No se pudieron consultar los pesos actualizados.');
+        console.error('Error sincronizando pesos:', err);
+        if (typeof Swal !== 'undefined') {
+            Swal.fire('Error', err.message || 'No se pudieron sincronizar los pesos.', 'error');
+        } else {
+            alert(err.message || 'No se pudieron sincronizar los pesos.');
+        }
     } finally {
         if (btn) {
             btn.disabled = false;

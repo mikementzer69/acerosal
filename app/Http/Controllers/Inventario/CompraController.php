@@ -446,6 +446,112 @@ class CompraController extends Controller
         ]);
     }
 
+    /**
+     * Sincroniza y guarda directamente en BD las cantidades (metros) de una compra
+     * usando el peso_lb_mts vigente en la tabla productos (solo si no ha sido descargada a bodega).
+     */
+    public function sincronizarPesosCompra($id)
+    {
+        $idEmpresa = session('idEmpresa');
+        $compra = Compra::where('id_empresa', $idEmpresa)->findOrFail($id);
+
+        if ((int) $compra->eliminado === 1) {
+            return response()->json(['success' => false, 'message' => 'La compra está anulada.'], 422);
+        }
+
+        $tieneLotes = Lote::where('id_compra', $compra->id_compra)
+            ->where('id_empresa', $idEmpresa)
+            ->where('eliminado', 0)
+            ->exists();
+        $tieneMovimientos = Schema::hasTable('movimientos_inventario')
+            && DB::table('movimientos_inventario')
+                ->where('id_compra', $compra->id_compra)
+                ->where('id_empresa', $idEmpresa)
+                ->exists();
+
+        if ($tieneLotes || $tieneMovimientos || (int) ($compra->nueva_compra ?? 1) === 0) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Esta compra ya fue descargada a bodega y no puede recalcularse.',
+            ], 422);
+        }
+
+        $cambios = [];
+        $actualizadosPorProducto = [];
+
+        DB::transaction(function () use ($compra, $idEmpresa, &$cambios, &$actualizadosPorProducto) {
+            $detalles = CompraProducto::with('producto')
+                ->where('id_compra', $compra->id_compra)
+                ->where('id_empresa', $idEmpresa)
+                ->get();
+
+            $cantidadPorFamilia = [];
+
+            foreach ($detalles as $det) {
+                $prod = $det->producto;
+                if (!$prod) {
+                    continue;
+                }
+
+                $pesoLbM = (float) ($prod->peso_lb_mts ?? 0);
+                $pesoKg = (float) ($det->peso_kg ?? 0);
+                $pesoLb = $pesoKg > 0 ? round($pesoKg * 2.20462262, 4) : (float) ($det->peso_libra ?? 0);
+                $cantAntes = (float) ($det->cantidad ?? 0);
+                $cantNueva = $cantAntes;
+
+                if ($pesoKg > 0 && $pesoLbM > 0) {
+                    $cantCalculada = round($pesoLb / $pesoLbM, 4);
+                    if (abs($cantCalculada - $cantAntes) > 0.0001) {
+                        $cantNueva = $cantCalculada;
+                        DB::table('compra_producto')
+                            ->where('id_compra_producto', $det->id_compra_producto)
+                            ->update([
+                                'cantidad'   => $cantNueva,
+                                'peso_libra' => $pesoLb,
+                            ]);
+
+                        $cambios[] = [
+                            'id_producto' => (int) $det->id_producto,
+                            'codigo'      => $prod->codigo ?? '',
+                            'descripcion' => $prod->descripcion ?? ('Producto #' . $det->id_producto),
+                            'cant_antes'  => number_format($cantAntes, 4, '.', ''),
+                            'cant_despues'=> number_format($cantNueva, 4, '.', ''),
+                            'peso_lb_mts' => number_format($pesoLbM, 4, '.', ''),
+                            'milimetros'  => $prod->milimetros ?? '',
+                            'pulgadas'    => $prod->pulgadas ?? '',
+                        ];
+                    }
+                }
+
+                $actualizadosPorProducto[$det->id_producto] = [
+                    'cantidad'    => number_format($cantNueva, 4, '.', ''),
+                    'peso_lb_mts' => $pesoLbM,
+                    'milimetros'  => $prod->milimetros ?? '',
+                    'pulgadas'    => $prod->pulgadas ?? '',
+                ];
+
+                $idFam = (int) ($prod->id_familia ?? 0);
+                if ($idFam > 0) {
+                    $cantidadPorFamilia[$idFam] = ($cantidadPorFamilia[$idFam] ?? 0) + $cantNueva;
+                }
+            }
+
+            foreach ($cantidadPorFamilia as $idFam => $cantTotal) {
+                DB::table('compra_familia')
+                    ->where('id_compra', $compra->id_compra)
+                    ->where('id_familia', $idFam)
+                    ->where('id_empresa', $idEmpresa)
+                    ->update(['cantidad_total' => round($cantTotal, 4)]);
+            }
+        });
+
+        return response()->json([
+            'success'      => true,
+            'cambios'      => $cambios,
+            'actualizados' => $actualizadosPorProducto,
+        ]);
+    }
+
     public function edit($id)
     {
         $compra = Compra::with([

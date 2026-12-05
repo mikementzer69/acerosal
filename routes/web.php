@@ -334,6 +334,10 @@ Route::prefix('compras')->group(function () {
     // 3. Guardar cambios de edición
     Route::put('/compras/{id}', [CompraController::class, 'update'])->name('compras.update');
 
+    // 4. Sincronizar peso_lb_mts directamente en BD (solo compras no descargadas a bodega)
+    Route::post('/compras/{id}/sincronizar-pesos', [CompraController::class, 'sincronizarPesosCompra'])
+        ->name('compras.sincronizar.pesos');
+
 });
 
 
