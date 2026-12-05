@@ -31,6 +31,7 @@
     {{-- Variables JS --}}
     <script>
         window.urlProductosPorFamilia = "{{ url('productos/por-familia') }}";
+        window.costosOptionsEdit = `@foreach($costos as $c)<option value="{{ $c->id_costo }}">{{ $c->nombre }}</option>@endforeach`;
     </script>
 
     <form action="{{ route('compras.update', $compra->id_compra) }}" method="POST" id="formCompraEdit" class="erp-form">
@@ -342,7 +343,21 @@ function calcularFila(elemento) {
     let pesoKG = parseFloat(fila.querySelector('.input-peso').value) || 0;
     let precioEU = parseFloat(fila.querySelector('.input-precio-eu').value) || 0;
     let inputPrecioUsd = fila.querySelector('.input-precio-usd');
+    let inputCant = fila.querySelector('.input-cantidad');
     let tasa = parseFloat(document.getElementById('tasa_cambio').value) || 1;
+
+    // Auto-calcular metros si la fila es nueva/auto y hay peso_lb_mts
+    const relacionLbM = parseFloat(fila.getAttribute('data-relacion') || 0);
+    const cantActual = parseFloat(inputCant.value) || 0;
+    const esAuto = inputCant.classList.contains('is-auto');
+    if (elemento.classList.contains('input-cantidad')) {
+        inputCant.classList.remove('is-auto');
+    } else if (elemento.classList.contains('input-peso') && (cantActual === 0 || esAuto) && pesoKG > 0 && relacionLbM > 0) {
+        const nuevosMetros = (pesoKG * 2.20462262) / relacionLbM;
+        inputCant.value = nuevosMetros.toFixed(4);
+        inputCant.classList.add('is-auto');
+        inputCant.style.color = '#2563eb';
+    }
 
     let pesoLB = pesoKG * 2.20462262;
     let precioUSD = precioEU > 0 ? (precioEU * tasa) : (parseFloat(inputPrecioUsd.value) || 0);
@@ -357,6 +372,187 @@ function calcularFila(elemento) {
     fila.querySelector('.input-importe-usd').value = importeUSD.toFixed(2);
 
     recalcularResumenEdit();
+}
+
+const cacheProductosFamiliaEdit = {};
+
+async function obtenerProductosFamiliaEdit(idFamilia) {
+    if (cacheProductosFamiliaEdit[idFamilia]) {
+        return cacheProductosFamiliaEdit[idFamilia];
+    }
+    const resp = await fetch(`${window.urlProductosPorFamilia}/${idFamilia}`, {
+        headers: { 'Accept': 'application/json' }
+    });
+    if (!resp.ok) throw new Error('Error cargando productos');
+    const data = await resp.json();
+    cacheProductosFamiliaEdit[idFamilia] = Array.isArray(data) ? data : [];
+    return cacheProductosFamiliaEdit[idFamilia];
+}
+
+function eliminarFamilia(idFamilia) {
+    if (!confirm('¿Eliminar toda esta calidad y sus productos de la compra?')) return;
+    const bloque = document.getElementById(`familia-${idFamilia}`);
+    if (bloque) bloque.remove();
+
+    const trRes = document.querySelector(`#tablaResumenFamilias tbody tr[data-familia="${idFamilia}"]`);
+    if (trRes) trRes.remove();
+
+    const opt = document.querySelector(`#selectFamilia option[value="${idFamilia}"]`);
+    if (opt) opt.disabled = false;
+
+    recalcularResumenEdit();
+}
+
+async function agregarFilaProductoEdit(idFamilia) {
+    const tbody = document.getElementById(`tbody-familia-${idFamilia}`);
+    if (!tbody) return;
+
+    let productos = [];
+    try {
+        productos = await obtenerProductosFamiliaEdit(idFamilia);
+    } catch (e) {
+        alert('No se pudieron cargar los productos de esta calidad.');
+        return;
+    }
+
+    const opciones = productos.map(p =>
+        `<option value="${p.id_producto}" data-relacion="${p.peso_lb_mts || 0}" data-mm="${p.milimetros ?? ''}" data-plg="${p.pulgadas ?? ''}">${p.descripcion}</option>`
+    ).join('');
+
+    const tr = document.createElement('tr');
+    tr.className = 'fila-producto';
+    tr.setAttribute('data-relacion', '0');
+    tr.innerHTML = `
+        <td>
+            <select name="id_producto[]" class="form-input-table select-prod-edit" style="text-align:left; font-weight:bold; background:#fff;" required>
+                <option value="">-- Seleccione producto --</option>
+                ${opciones}
+            </select>
+        </td>
+        <td><input type="text" value="" class="form-input-table input-mm-prod" readonly style="background: #f9f9f9; text-align: center;"></td>
+        <td><input type="text" value="" class="form-input-table input-plg-prod" readonly style="background: #f9f9f9; text-align: center;"></td>
+        <td><input type="number" step="any" name="cantidad[]" value="0" class="form-input-table input-cantidad is-auto" oninput="calcularFila(this)"></td>
+        <td><input type="number" step="any" name="peso_kg[]" value="0" class="form-input-table input-peso" oninput="calcularFila(this)"></td>
+        <td><input type="number" step="any" value="0.0000" class="form-input-table input-libras" readonly style="background: #f9f9f9;"></td>
+        <td><input type="number" step="any" name="precio_kg_eur[]" value="0" class="form-input-table input-precio-eu" oninput="calcularFila(this)"></td>
+        <td><input type="number" step="any" name="precio_kg_usd[]" value="0" class="form-input-table input-precio-usd" oninput="calcularFila(this)"></td>
+        <td><input type="number" step="any" value="0.00" class="form-input-table input-importe-eu" readonly></td>
+        <td><input type="number" step="any" value="0.00" class="form-input-table input-importe-usd" readonly style="font-weight: bold;"></td>
+        <td style="text-align: center;">
+            <input type="hidden" name="familia_producto[]" value="${idFamilia}">
+            <button type="button" class="btn-eliminar-fila" style="background: #dc2626; color: #fff; border: none; border-radius: 4px; width: 32px; height: 32px; cursor: pointer;">X</button>
+        </td>
+    `;
+
+    const sel = tr.querySelector('.select-prod-edit');
+    sel.addEventListener('change', function() {
+        const opt = this.options[this.selectedIndex];
+        tr.setAttribute('data-relacion', opt ? (opt.getAttribute('data-relacion') || '0') : '0');
+        tr.querySelector('.input-mm-prod').value = opt ? (opt.getAttribute('data-mm') || '') : '';
+        tr.querySelector('.input-plg-prod').value = opt ? (opt.getAttribute('data-plg') || '') : '';
+        const inpPeso = tr.querySelector('.input-peso');
+        if (inpPeso) calcularFila(inpPeso);
+    });
+
+    tbody.appendChild(tr);
+}
+
+function agregarFamiliaEdit() {
+    const selectFam = document.getElementById('selectFamilia');
+    if (!selectFam || !selectFam.value) return;
+
+    const idFam = selectFam.value;
+    const nombreFam = selectFam.options[selectFam.selectedIndex].text.trim();
+    if (document.getElementById(`familia-${idFam}`)) return;
+
+    const esMultiple = document.querySelector('input[name="tipo_facturacion"]:checked')?.value === 'multiple';
+
+    const wrapper = document.createElement('div');
+    wrapper.className = 'familia-wrapper';
+    wrapper.id = `familia-${idFam}`;
+    wrapper.setAttribute('data-id', idFam);
+    wrapper.innerHTML = `
+        <div style="background-color: #fff; padding: 15px; border-radius: 8px; margin-bottom: 20px; box-shadow: 0 4px 6px rgba(0,0,0,0.3);">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; border-bottom: 2px solid #eee; padding-bottom: 10px;">
+                <div style="display: flex; align-items: center; gap: 20px;">
+                    <h4 style="margin: 0; color: #333; font-weight: 800;">Calidad: ${nombreFam}</h4>
+                    <div class="contenedor-factura-multiple" style="display: ${esMultiple ? 'flex' : 'none'}; align-items: center; gap: 10px; background: #f3f4f6; padding: 6px 12px; border-radius: 6px; border: 1px solid #d1d5db;">
+                        <label style="color: #000 !important; font-size: 1em; margin: 0; font-weight: 900;">No. Factura:</label>
+                        <input type="text" name="factura_familia[${idFam}]" value="" class="input-factura-familia"
+                               style="width: 140px; padding: 5px 10px; background: #1f2937 !important; border: 1px solid #3b82f6 !important; color: #ffffff !important; font-weight: bold;" placeholder="F-123">
+                    </div>
+                </div>
+                <div style="display: flex; gap: 10px;">
+                    <button type="button" class="btn-primary btn-agregar-producto" data-familia="${idFam}" style="padding: 5px 15px; font-size: 0.85em;">+ Producto</button>
+                    <button type="button" class="btn-eliminar-familia" onclick="eliminarFamilia(${idFam})" style="background-color: #dc2626; color: white; border: none; padding: 5px 15px; border-radius: 4px; font-size: 0.85em; cursor: pointer;">Eliminar Calidad</button>
+                </div>
+            </div>
+            <div style="overflow-x: auto;">
+                <table class="table-productos" style="width: 100%; min-width: 900px; border-collapse: separate; border-spacing: 0;">
+                    <thead style="background: #f4f4f4; color: #333; text-align: center; font-size: 0.85em; font-weight: bold;">
+                        <tr>
+                            <th style="padding: 10px; width: 20%;">Producto</th>
+                            <th style="padding: 10px; width: 50px;">MM</th>
+                            <th style="padding: 10px; width: 50px;">PULG</th>
+                            <th style="padding: 10px; width: 55px;">Cant.</th>
+                            <th style="padding: 10px; width: 115px;">Peso KG</th>
+                            <th style="padding: 10px; width: 115px;">Peso LB</th>
+                            <th style="padding: 10px; width: 80px; color: #059669;">P. EUR</th>
+                            <th style="padding: 10px; width: 80px;">P. USD</th>
+                            <th style="padding: 10px; width: 90px; color: #059669;">Tot. EUR</th>
+                            <th style="padding: 10px; width: 90px;">Tot. USD</th>
+                            <th style="padding: 10px; width: 40px;"></th>
+                        </tr>
+                    </thead>
+                    <tbody id="tbody-familia-${idFam}"></tbody>
+                </table>
+            </div>
+        </div>
+    `;
+    document.getElementById('contenedorFamilias').appendChild(wrapper);
+
+    // Agregar fila al resumen
+    const tbodyRes = document.querySelector('#tablaResumenFamilias tbody');
+    if (tbodyRes && !tbodyRes.querySelector(`tr[data-familia="${idFam}"]`)) {
+        const trRes = document.createElement('tr');
+        trRes.setAttribute('data-familia', idFam);
+        trRes.innerHTML = `
+            <td>${nombreFam}</td>
+            <td class="res-kg">0.0000</td>
+            <td class="res-lb">0.0000</td>
+            <td class="res-eur" style="color: #4ade80;">0.00</td>
+            <td class="res-usd">0.00</td>
+            <td class="res-cif">0.0000</td>
+            <td class="res-bodega">0.0000</td>
+            <td class="res-total" style="font-weight: bold; color: #60a5fa;">0.00</td>
+        `;
+        tbodyRes.appendChild(trRes);
+    }
+
+    selectFam.options[selectFam.selectedIndex].disabled = true;
+    selectFam.value = '';
+    agregarFilaProductoEdit(idFam);
+}
+
+function agregarFilaCostoEdit() {
+    const tbody = document.querySelector('#tablaCostos tbody');
+    if (!tbody) return;
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+        <td>
+            <select name="id_costo[]" class="form-control">
+                <option value="">-- Seleccione costo --</option>
+                ${window.costosOptionsEdit || ''}
+            </select>
+        </td>
+        <td>
+            <input type="number" step="any" name="valor_usd[]" value="0" class="form-control campo-costo-usd" oninput="recalcularResumenEdit()">
+        </td>
+        <td style="text-align: center;">
+            <button type="button" class="btn-eliminar-fila btn btn-danger btn-sm">X</button>
+        </td>
+    `;
+    tbody.appendChild(tr);
 }
 
 function recalcularResumenEdit() {
@@ -594,6 +790,63 @@ document.addEventListener("DOMContentLoaded", function() {
     if (formEdit) {
         formEdit.addEventListener('submit', function() {
             empaquetarDetalleCompraEdit();
+        });
+    }
+
+    // Delegación para eliminar filas (productos y costos) y agregar producto por calidad
+    const contenedorFamilias = document.getElementById('contenedorFamilias');
+    if (contenedorFamilias) {
+        contenedorFamilias.addEventListener('click', function(e) {
+            const btnDel = e.target.closest('.btn-eliminar-fila');
+            if (btnDel) {
+                const tr = btnDel.closest('tr');
+                if (tr && confirm('¿Eliminar este producto de la compra?')) {
+                    tr.remove();
+                    recalcularResumenEdit();
+                }
+                return;
+            }
+            const btnAddProd = e.target.closest('.btn-agregar-producto');
+            if (btnAddProd) {
+                const idFam = btnAddProd.getAttribute('data-familia');
+                if (idFam) agregarFilaProductoEdit(idFam);
+            }
+        });
+    }
+
+    const tablaCostos = document.getElementById('tablaCostos');
+    if (tablaCostos) {
+        tablaCostos.addEventListener('click', function(e) {
+            const btnDel = e.target.closest('.btn-eliminar-fila');
+            if (btnDel) {
+                const tr = btnDel.closest('tr');
+                if (tr) {
+                    tr.remove();
+                    recalcularResumenEdit();
+                }
+            }
+        });
+        tablaCostos.addEventListener('input', function(e) {
+            if (e.target.classList.contains('campo-costo-usd')) {
+                recalcularResumenEdit();
+            }
+        });
+    }
+
+    const btnAgregarCosto = document.getElementById('btnAgregarCosto');
+    if (btnAgregarCosto) {
+        btnAgregarCosto.addEventListener('click', agregarFilaCostoEdit);
+    }
+
+    const btnAgregarFamilia = document.getElementById('btnAgregarFamilia');
+    if (btnAgregarFamilia) {
+        btnAgregarFamilia.addEventListener('click', agregarFamiliaEdit);
+    }
+
+    const tasaInput = document.getElementById('tasa_cambio');
+    if (tasaInput) {
+        tasaInput.addEventListener('input', function() {
+            document.querySelectorAll('#contenedorFamilias .fila-producto .input-peso').forEach(inp => calcularFila(inp));
         });
     }
 
