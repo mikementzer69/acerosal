@@ -8,6 +8,9 @@
     $registros  = $reporte['registros'];
     $vendedores = $reporte['resumen_vendedores'];
     $resumenPagos = $reporte['resumen_pagos'] ?? [];
+    $resumenClientes = $reporte['resumen_clientes'] ?? [];
+    $resumenProductos = $reporte['resumen_productos'] ?? [];
+    $dashKpis = $reporte['dashboard_kpis'] ?? [];
 
     $exportParams = array_filter([
         'fecha_inicio'        => $filtros['fecha_inicio'],
@@ -451,6 +454,259 @@
             @endif
         </table>
     </div>
+
+    {{-- ============================================================
+         DASHBOARD EJECUTIVO VISUAL (VENDEDOR, PRODUCTO, CLIENTE, 80/20)
+    ============================================================= --}}
+    @if(!empty($vendedores) || !empty($resumenClientes) || !empty($resumenProductos))
+        <div style="margin-top: 22px;">
+            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; flex-wrap: wrap; gap: 8px;">
+                <h3 style="margin: 0; font-size: 16px; color: #f8fafc;">
+                    <i class="fa-solid fa-chart-pie" style="color: #38bdf8;"></i>
+                    Dashboard Ejecutivo de Facturación y Análisis 80/20 (Pareto)
+                </h3>
+                <span style="font-size: 12px; color: #94a3b8;">
+                    Período: {{ $filtros['fecha_inicio_fmt'] }} al {{ $filtros['fecha_fin_fmt'] }}
+                </span>
+            </div>
+
+            {{-- 4 TARJETAS KPI PRINCIPALES --}}
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; margin-bottom: 18px;">
+                <div style="background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%); border: 1px solid #38bdf8; border-left: 4px solid #38bdf8; border-radius: 10px; padding: 14px 16px;">
+                    <div style="font-size: 11px; text-transform: uppercase; color: #38bdf8; font-weight: 700; letter-spacing: 0.5px;">
+                        <i class="fa-solid fa-trophy"></i> Vendedor con Más Ventas
+                    </div>
+                    <div style="font-size: 15px; font-weight: 800; color: #f8fafc; margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                        {{ $dashKpis['top_vendedor']['vendedor_nombre'] ?? 'Sin datos' }}
+                    </div>
+                    <div style="font-size: 13px; color: #4ade80; font-weight: 700; margin-top: 4px;">
+                        ${{ number_format($dashKpis['top_vendedor']['total'] ?? 0, 2) }}
+                        <span style="color: #94a3b8; font-weight: 500; font-size: 11.5px;">
+                            ({{ number_format($dashKpis['top_vendedor']['porcentaje'] ?? 0, 1) }}% &bull; {{ $dashKpis['top_vendedor']['cantidad_docs'] ?? 0 }} docs)
+                        </span>
+                    </div>
+                </div>
+
+                <div style="background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%); border: 1px solid #10b981; border-left: 4px solid #10b981; border-radius: 10px; padding: 14px 16px;">
+                    <div style="font-size: 11px; text-transform: uppercase; color: #34d399; font-weight: 700; letter-spacing: 0.5px;">
+                        <i class="fa-solid fa-building-user"></i> Cliente que Más Compra
+                    </div>
+                    <div style="font-size: 15px; font-weight: 800; color: #f8fafc; margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="{{ $dashKpis['top_cliente']['cliente_nombre'] ?? '' }}">
+                        {{ $dashKpis['top_cliente']['cliente_nombre'] ?? 'Sin datos' }}
+                    </div>
+                    <div style="font-size: 13px; color: #4ade80; font-weight: 700; margin-top: 4px;">
+                        ${{ number_format($dashKpis['top_cliente']['total'] ?? 0, 2) }}
+                        <span style="color: #94a3b8; font-weight: 500; font-size: 11.5px;">
+                            ({{ number_format($dashKpis['top_cliente']['porcentaje'] ?? 0, 1) }}% &bull; {{ $dashKpis['top_cliente']['cantidad_docs'] ?? 0 }} docs)
+                        </span>
+                    </div>
+                </div>
+
+                <div style="background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%); border: 1px solid #f59e0b; border-left: 4px solid #f59e0b; border-radius: 10px; padding: 14px 16px;">
+                    <div style="font-size: 11px; text-transform: uppercase; color: #fbbf24; font-weight: 700; letter-spacing: 0.5px;">
+                        <i class="fa-solid fa-box-open"></i> Producto Más Vendido
+                    </div>
+                    <div style="font-size: 14px; font-weight: 800; color: #f8fafc; margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="{{ $dashKpis['top_producto']['descripcion'] ?? '' }}">
+                        {{ $dashKpis['top_producto']['descripcion'] ?? 'Sin detalle vinculado' }}
+                    </div>
+                    <div style="font-size: 13px; color: #fbbf24; font-weight: 700; margin-top: 4px;">
+                        ${{ number_format($dashKpis['top_producto']['venta_neta'] ?? 0, 2) }}
+                        <span style="color: #94a3b8; font-weight: 500; font-size: 11.5px;">
+                            ({{ number_format($dashKpis['top_producto']['total_libras'] ?? 0, 1) }} lb &bull; {{ $dashKpis['top_producto']['cortes'] ?? 0 }} cortes)
+                        </span>
+                    </div>
+                </div>
+
+                <div style="background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%); border: 1px solid #a855f7; border-left: 4px solid #a855f7; border-radius: 10px; padding: 14px 16px;">
+                    <div style="font-size: 11px; text-transform: uppercase; color: #c084fc; font-weight: 700; letter-spacing: 0.5px;">
+                        <i class="fa-solid fa-chart-line"></i> Concentración Pareto 80/20
+                    </div>
+                    <div style="font-size: 14px; font-weight: 800; color: #f8fafc; margin-top: 6px;">
+                        {{ $dashKpis['pareto_clientes_a_count'] ?? 0 }} de {{ $dashKpis['pareto_clientes_total'] ?? 0 }} clientes (Clase A)
+                    </div>
+                    <div style="font-size: 12px; color: #c084fc; font-weight: 600; margin-top: 4px;">
+                        {{ $dashKpis['pareto_productos_a_count'] ?? 0 }} de {{ $dashKpis['pareto_productos_total'] ?? 0 }} productos generan el 80%
+                    </div>
+                </div>
+            </div>
+
+            {{-- GRÁFICOS VISUALES (CHART.JS) --}}
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 16px; margin-bottom: 18px;">
+                <div class="erp-table-container" style="border: 1px solid #334155; padding: 16px;">
+                    <h4 style="margin: 0 0 10px 0; font-size: 13.5px; color: #38bdf8;">
+                        <i class="fa-solid fa-chart-bar"></i> Ventas por Vendedor ($)
+                    </h4>
+                    <div style="height: 240px; position: relative;">
+                        <canvas id="chartVendedoresDash"></canvas>
+                    </div>
+                </div>
+
+                <div class="erp-table-container" style="border: 1px solid #334155; padding: 16px;">
+                    <h4 style="margin: 0 0 10px 0; font-size: 13.5px; color: #fbbf24;">
+                        <i class="fa-solid fa-chart-area"></i> Curva Pareto 80/20 — Top Productos
+                    </h4>
+                    <div style="height: 240px; position: relative;">
+                        <canvas id="chartParetoProductos"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            {{-- TABLAS PARETO 80/20: TOP PRODUCTOS Y TOP CLIENTES --}}
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px;">
+                <div class="erp-table-container" style="border: 1px solid #f59e0b;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; padding: 0 4px;">
+                        <h4 style="margin: 0; font-size: 14px; color: #fbbf24;">
+                            <i class="fa-solid fa-cubes"></i> Top 10 Productos Más Vendidos (80/20)
+                        </h4>
+                        <span style="font-size: 11px; color: #94a3b8;">A = 80% | B = 15% | C = 5%</span>
+                    </div>
+                    <table class="erp-table">
+                        <thead>
+                            <tr>
+                                <th>Producto</th>
+                                <th style="text-align: right; width: 75px;">Libras</th>
+                                <th style="text-align: right; width: 95px;">Venta Neta</th>
+                                <th style="text-align: right; width: 72px;">% Acum.</th>
+                                <th style="text-align: center; width: 55px;">ABC</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @forelse(array_slice($resumenProductos, 0, 10) as $pr)
+                                <tr>
+                                    <td style="font-size: 12px;">
+                                        <strong style="color: #fbbf24;">{{ $pr['codigo'] }}</strong>
+                                        <span style="color: #f8fafc;">{{ \Illuminate\Support\Str::limit($pr['descripcion'], 38) }}</span>
+                                    </td>
+                                    <td style="text-align: right; font-size: 12px;">{{ number_format($pr['total_libras'], 1) }}</td>
+                                    <td style="text-align: right; font-weight: 700; color: #4ade80; font-size: 12px;">${{ number_format($pr['venta_neta'], 2) }}</td>
+                                    <td style="text-align: right; color: #38bdf8; font-size: 12px;">{{ number_format($pr['acumulado_pct'], 1) }}%</td>
+                                    <td style="text-align: center;">
+                                        <span style="display:inline-block; padding:2px 7px; border-radius:999px; font-size:11px; font-weight:800; background:{{ $pr['clase_abc']==='A' ? '#065f46' : ($pr['clase_abc']==='B' ? '#92400e' : '#334155') }}; color:{{ $pr['clase_abc']==='A' ? '#6ee7b7' : ($pr['clase_abc']==='B' ? '#fde68a' : '#cbd5e1') }};">
+                                            {{ $pr['clase_abc'] }}
+                                        </span>
+                                    </td>
+                                </tr>
+                            @empty
+                                <tr><td colspan="5" class="no-results" style="padding:16px;">Sin detalle de productos en este rango.</td></tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="erp-table-container" style="border: 1px solid #10b981;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; padding: 0 4px;">
+                        <h4 style="margin: 0; font-size: 14px; color: #34d399;">
+                            <i class="fa-solid fa-crown"></i> Top 10 Clientes que Más Compran (80/20)
+                        </h4>
+                        <span style="font-size: 11px; color: #94a3b8;">A = 80% | B = 15% | C = 5%</span>
+                    </div>
+                    <table class="erp-table">
+                        <thead>
+                            <tr>
+                                <th>Cliente</th>
+                                <th style="text-align: center; width: 55px;">Docs</th>
+                                <th style="text-align: right; width: 95px;">Total ($)</th>
+                                <th style="text-align: right; width: 72px;">% Acum.</th>
+                                <th style="text-align: center; width: 55px;">ABC</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @forelse(array_slice($resumenClientes, 0, 10) as $cl)
+                                <tr>
+                                    <td style="font-size: 12px; color: #f8fafc;">
+                                        {{ \Illuminate\Support\Str::limit($cl['cliente_nombre'], 40) }}
+                                    </td>
+                                    <td style="text-align: center; font-size: 12px;">{{ $cl['cantidad_docs'] }}</td>
+                                    <td style="text-align: right; font-weight: 700; color: #4ade80; font-size: 12px;">${{ number_format($cl['total'], 2) }}</td>
+                                    <td style="text-align: right; color: #38bdf8; font-size: 12px;">{{ number_format($cl['acumulado_pct'], 1) }}%</td>
+                                    <td style="text-align: center;">
+                                        <span style="display:inline-block; padding:2px 7px; border-radius:999px; font-size:11px; font-weight:800; background:{{ $cl['clase_abc']==='A' ? '#065f46' : ($cl['clase_abc']==='B' ? '#92400e' : '#334155') }}; color:{{ $cl['clase_abc']==='A' ? '#6ee7b7' : ($cl['clase_abc']==='B' ? '#fde68a' : '#cbd5e1') }};">
+                                            {{ $cl['clase_abc'] }}
+                                        </span>
+                                    </td>
+                                </tr>
+                            @empty
+                                <tr><td colspan="5" class="no-results" style="padding:16px;">Sin clientes en este rango.</td></tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+        <script>
+            document.addEventListener('DOMContentLoaded', function() {
+                if (typeof Chart === 'undefined') return;
+
+                const vendedoresData = @json(array_slice($vendedores, 0, 8));
+                const ctxV = document.getElementById('chartVendedoresDash');
+                if (ctxV && vendedoresData.length > 0) {
+                    new Chart(ctxV, {
+                        type: 'bar',
+                        data: {
+                            labels: vendedoresData.map(v => v.vendedor_nombre),
+                            datasets: [{
+                                label: 'Total Venta ($)',
+                                data: vendedoresData.map(v => v.total),
+                                backgroundColor: '#38bdf8',
+                                borderRadius: 6
+                            }]
+                        },
+                        options: {
+                            indexAxis: 'y',
+                            responsive: true,
+                            maintainAspectRatio: false,
+                            plugins: { legend: { display: false } },
+                            scales: {
+                                x: { ticks: { color: '#94a3b8' }, grid: { color: '#1e293b' } },
+                                y: { ticks: { color: '#e2e8f0', font: { size: 11 } }, grid: { display: false } }
+                            }
+                        }
+                    });
+                }
+
+                const prodData = @json(array_slice($resumenProductos, 0, 10));
+                const ctxP = document.getElementById('chartParetoProductos');
+                if (ctxP && prodData.length > 0) {
+                    new Chart(ctxP, {
+                        data: {
+                            labels: prodData.map(p => p.codigo !== '-' ? p.codigo : p.descripcion.substring(0, 14)),
+                            datasets: [
+                                {
+                                    type: 'bar',
+                                    label: 'Venta Neta ($)',
+                                    data: prodData.map(p => p.venta_neta),
+                                    backgroundColor: prodData.map(p => p.clase_abc === 'A' ? '#10b981' : (p.clase_abc === 'B' ? '#f59e0b' : '#64748b')),
+                                    borderRadius: 5,
+                                    yAxisID: 'y'
+                                },
+                                {
+                                    type: 'line',
+                                    label: '% Acumulado (80/20)',
+                                    data: prodData.map(p => p.acumulado_pct),
+                                    borderColor: '#f97316',
+                                    backgroundColor: '#f97316',
+                                    tension: 0.25,
+                                    yAxisID: 'y1'
+                                }
+                            ]
+                        },
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: false,
+                            plugins: { legend: { labels: { color: '#cbd5e1', font: { size: 11 } } } },
+                            scales: {
+                                x: { ticks: { color: '#cbd5e1', font: { size: 10 } }, grid: { display: false } },
+                                y: { position: 'left', ticks: { color: '#94a3b8' }, grid: { color: '#1e293b' } },
+                                y1: { position: 'right', min: 0, max: 100, ticks: { color: '#f97316', callback: v => v + '%' }, grid: { drawOnChartArea: false } }
+                            }
+                        }
+                    });
+                }
+            });
+        </script>
+    @endif
 
 </div>
 

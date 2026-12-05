@@ -352,6 +352,78 @@ class ReporteVentasDiariasController extends Controller
             $vMerges
         );
 
+        // ==========================================
+        // HOJA 3: PARETO 80/20 (PRODUCTOS Y CLIENTES)
+        // ==========================================
+        $resumenProductos = $reporte['resumen_productos'] ?? [];
+        $resumenClientes = $reporte['resumen_clientes'] ?? [];
+        $pRows = [];
+        $pMerges = ['A1:G1', 'A2:G2'];
+
+        $pRows[] = [['v' => $empresa['nombre'], 's' => SimpleXlsxExporter::STYLE_TITLE]];
+        $pRows[] = [['v' => "Análisis Pareto 80/20 — Top Productos y Clientes ({$filtros['fecha_inicio_fmt']} al {$filtros['fecha_fin_fmt']})", 's' => SimpleXlsxExporter::STYLE_SUBTITLE]];
+        $pRows[] = [];
+
+        $secProdRow = count($pRows) + 1;
+        $pRows[] = array_fill(0, 7, ['v' => '', 's' => SimpleXlsxExporter::STYLE_SECTION_HDR]);
+        $pRows[count($pRows) - 1][0]['v'] = 'TOP PRODUCTOS MÁS VENDIDOS (PARETO 80/20)';
+        $pMerges[] = "A{$secProdRow}:G{$secProdRow}";
+
+        $pRows[] = [
+            ['v' => 'Código', 's' => SimpleXlsxExporter::STYLE_TH],
+            ['v' => 'Descripción Producto', 's' => SimpleXlsxExporter::STYLE_TH],
+            ['v' => 'Cortes', 's' => SimpleXlsxExporter::STYLE_TH],
+            ['v' => 'Libras', 's' => SimpleXlsxExporter::STYLE_TH],
+            ['v' => 'Venta Neta ($)', 's' => SimpleXlsxExporter::STYLE_TH],
+            ['v' => '% Acumulado', 's' => SimpleXlsxExporter::STYLE_TH],
+            ['v' => 'Clase ABC', 's' => SimpleXlsxExporter::STYLE_TH],
+        ];
+        foreach ($resumenProductos as $pr) {
+            $pRows[] = [
+                ['v' => $pr['codigo'], 's' => SimpleXlsxExporter::STYLE_TD_CENTER],
+                ['v' => $pr['descripcion'], 's' => SimpleXlsxExporter::STYLE_TD_LEFT],
+                ['v' => $pr['cortes'], 's' => SimpleXlsxExporter::STYLE_TD_INT, 't' => 'n'],
+                ['v' => $pr['total_libras'], 's' => SimpleXlsxExporter::STYLE_TD_CURRENCY, 't' => 'n'],
+                ['v' => $pr['venta_neta'], 's' => SimpleXlsxExporter::STYLE_TD_CURRENCY, 't' => 'n'],
+                ['v' => round($pr['acumulado_pct'] / 100, 6), 's' => SimpleXlsxExporter::STYLE_TD_PERCENT, 't' => 'n'],
+                ['v' => $pr['clase_abc'], 's' => SimpleXlsxExporter::STYLE_TD_CENTER],
+            ];
+        }
+
+        $pRows[] = [];
+        $secCliRow = count($pRows) + 1;
+        $pRows[] = array_fill(0, 7, ['v' => '', 's' => SimpleXlsxExporter::STYLE_SECTION_HDR]);
+        $pRows[count($pRows) - 1][0]['v'] = 'TOP CLIENTES QUE MÁS COMPRAN (PARETO 80/20)';
+        $pMerges[] = "A{$secCliRow}:G{$secCliRow}";
+
+        $pRows[] = [
+            ['v' => 'Código', 's' => SimpleXlsxExporter::STYLE_TH],
+            ['v' => 'Cliente', 's' => SimpleXlsxExporter::STYLE_TH],
+            ['v' => 'Cant. Docs', 's' => SimpleXlsxExporter::STYLE_TH],
+            ['v' => 'Saldo ($)', 's' => SimpleXlsxExporter::STYLE_TH],
+            ['v' => 'Total Compra ($)', 's' => SimpleXlsxExporter::STYLE_TH],
+            ['v' => '% Acumulado', 's' => SimpleXlsxExporter::STYLE_TH],
+            ['v' => 'Clase ABC', 's' => SimpleXlsxExporter::STYLE_TH],
+        ];
+        foreach ($resumenClientes as $cl) {
+            $pRows[] = [
+                ['v' => $cl['cliente_codigo'], 's' => SimpleXlsxExporter::STYLE_TD_CENTER],
+                ['v' => $cl['cliente_nombre'], 's' => SimpleXlsxExporter::STYLE_TD_LEFT],
+                ['v' => $cl['cantidad_docs'], 's' => SimpleXlsxExporter::STYLE_TD_INT, 't' => 'n'],
+                ['v' => $cl['saldo'], 's' => SimpleXlsxExporter::STYLE_TD_CURRENCY, 't' => 'n'],
+                ['v' => $cl['total'], 's' => SimpleXlsxExporter::STYLE_TD_CURRENCY, 't' => 'n'],
+                ['v' => round($cl['acumulado_pct'] / 100, 6), 's' => SimpleXlsxExporter::STYLE_TD_PERCENT, 't' => 'n'],
+                ['v' => $cl['clase_abc'], 's' => SimpleXlsxExporter::STYLE_TD_CENTER],
+            ];
+        }
+
+        $exporter->addSheet(
+            'Pareto 80-20',
+            [14, 38, 12, 14, 16, 15, 12],
+            $pRows,
+            $pMerges
+        );
+
         $binary = $exporter->generateBinary();
 
         $fIni = str_replace('-', '', $filtros['fecha_inicio']);

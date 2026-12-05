@@ -517,15 +517,15 @@
                                 {{-- COLUMNA: CANTIDAD / CORTES AGRUPADOS --}}
                                 <td style="text-align: center;">
                                     @if($d->cantidad_cortes > 1)
-                                        <span class="despacho-badge despacho-badge-primary">
-                                            {{ $d->cantidad_cortes }} cortes
+                                        <span style="display: inline-block; background-color: #dbeafe; color: #0f172a; border: 1.5px solid #1e3a8a; border-radius: 6px; padding: 4px 10px; font-size: 15px; font-weight: 900; letter-spacing: 0.2px; white-space: nowrap;">
+                                            {{ $d->cantidad_cortes }} CORTES
                                         </span>
-                                        <div style="color: #64748b; font-size: 11px; margin-top: 4px;">
+                                        <div style="color: #0f172a; font-size: 12px; font-weight: 700; margin-top: 4px;">
                                             de {{ number_format($d->medida_unitaria, 4) }} m c/u
                                         </div>
                                     @else
-                                        <span class="despacho-badge despacho-badge-light">
-                                            1 corte
+                                        <span style="display: inline-block; background-color: #f1f5f9; color: #0f172a; border: 1px solid #64748b; border-radius: 6px; padding: 3px 9px; font-size: 13.5px; font-weight: 800; white-space: nowrap;">
+                                            1 CORTE
                                         </span>
                                     @endif
                                 </td>

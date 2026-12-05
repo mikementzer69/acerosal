@@ -29,9 +29,14 @@ class InventarioProductoController extends Controller
         try {
             $id_familia = $request->id_familia;
             $id_producto = $request->id_producto;
+            $busqueda = trim((string) $request->input('busqueda', ''));
 
             // IMPORTANTE: No leemos 'stock_metros', lo CALCULAMOS de las piezas
             $query = DB::table('productos as p')
+                ->leftJoin('familias as f', function($join) {
+                    $join->on('p.id_familia', '=', 'f.id_familia')
+                         ->on('p.id_empresa', '=', 'f.id_empresa');
+                })
                 ->leftJoin('piezas as pi', function($join) {
                     $join->on('p.id_producto', '=', 'pi.id_producto')
                          ->on('p.id_empresa', '=', 'pi.id_empresa') // 🔐 Join por empresa para seguridad total
@@ -42,6 +47,16 @@ class InventarioProductoController extends Controller
 
             if ($id_familia) { $query->where('p.id_familia', $id_familia); }
             if ($id_producto) { $query->where('p.id_producto', $id_producto); }
+            if ($busqueda !== '') {
+                $like = '%' . $busqueda . '%';
+                $query->where(function ($q) use ($like) {
+                    $q->where('p.codigo', 'like', $like)
+                      ->orWhere('p.descripcion', 'like', $like)
+                      ->orWhere('p.milimetros', 'like', $like)
+                      ->orWhere('p.pulgadas', 'like', $like)
+                      ->orWhere('f.nombre', 'like', $like);
+                });
+            }
 
             $productos = $query->select(
                 'p.id_producto',
@@ -55,6 +70,7 @@ class InventarioProductoController extends Controller
             )
             ->groupBy('p.id_producto', 'p.codigo', 'p.descripcion', 'p.unidad_medida_longitud', 'p.milimetros', 'p.pulgadas')
             ->orderBy('p.descripcion')
+            ->limit(250)
             ->get();
 
             return response()->json($productos);

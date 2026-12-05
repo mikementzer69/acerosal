@@ -117,9 +117,21 @@ class VentasDiariasReportService
             $totales[$campo] = round($totales[$campo], 2);
         }
 
-        // Agrupar resumen por vendedor y por condición + forma de pago
+        // Agrupar resumen por vendedor, por condición + forma de pago, por cliente (80/20) y por producto (80/20)
         $resumenVendedores = $this->construirResumenVendedores($registros, $totales['total']);
         $resumenPagos = $this->construirResumenPagos($registros, $totales['total']);
+        $resumenClientes = $this->construirResumenClientes($registros, $totales['total']);
+        $resumenProductos = $this->construirResumenProductos($registros, $idEmpresa);
+
+        $dashboardKpis = [
+            'top_vendedor'             => $resumenVendedores[0] ?? null,
+            'top_cliente'              => $resumenClientes[0] ?? null,
+            'top_producto'             => $resumenProductos[0] ?? null,
+            'pareto_clientes_a_count'  => count(array_filter($resumenClientes, fn($c) => ($c['clase_abc'] ?? '') === 'A')),
+            'pareto_clientes_total'    => count($resumenClientes),
+            'pareto_productos_a_count' => count(array_filter($resumenProductos, fn($p) => ($p['clase_abc'] ?? '') === 'A')),
+            'pareto_productos_total'   => count($resumenProductos),
+        ];
 
         $condicionLabel = match ($condicionOperacion) {
             1 => 'Contado',
@@ -188,6 +200,9 @@ class VentasDiariasReportService
             'totales'                => $totales,
             'resumen_vendedores'     => $resumenVendedores,
             'resumen_pagos'          => $resumenPagos,
+            'resumen_clientes'       => $resumenClientes,
+            'resumen_productos'      => $resumenProductos,
+            'dashboard_kpis'         => $dashboardKpis,
             'vendedores_disponibles' => $this->obtenerVendedoresDisponibles(),
         ];
     }
@@ -578,6 +593,131 @@ class VentasDiariasReportService
             }
             return $b['total'] <=> $a['total'];
         });
+
+        return $lista;
+    }
+
+    /**
+     * Construye el Top de Clientes con análisis Pareto 80/20 (A / B / C).
+     */
+    protected function construirResumenClientes(array $registros, float $granTotal): array
+    {
+        $mapa = [];
+        foreach ($registros as $row) {
+            if (!empty($row['invalidado'])) {
+                continue;
+            }
+            $cod = trim((string)($row['cliente_codigo'] ?? ''));
+            $nom = trim((string)($row['cliente_nombre'] ?? 'CONSUMIDOR FINAL'));
+            $key = $cod !== '' ? $cod : md5(mb_strtoupper($nom, 'UTF-8'));
+
+            if (!isset($mapa[$key])) {
+                $mapa[$key] = [
+                    'cliente_codigo' => $cod ?: '-',
+                    'cliente_nombre' => $nom,
+                    'cantidad_docs'  => 0,
+                    'total'          => 0.00,
+                    'saldo'          => 0.00,
+                    'porcentaje'     => 0.00,
+                    'acumulado_pct'  => 0.00,
+                    'clase_abc'      => 'C',
+                ];
+            }
+            $mapa[$key]['cantidad_docs']++;
+            $mapa[$key]['total'] += $row['total'];
+            $mapa[$key]['saldo'] += $row['saldo'];
+        }
+
+        $lista = array_values($mapa);
+        usort($lista, fn($a, $b) => $b['total'] <=> $a['total']);
+
+        $acum = 0.0;
+        foreach ($lista as $idx => &$item) {
+            $item['total'] = round($item['total'], 2);
+            $item['saldo'] = round($item['saldo'], 2);
+            $pct = $granTotal > 0 ? round(($item['total'] / $granTotal) * 100, 2) : 0.00;
+            $acumPrev = $acum;
+            $acum = min(100.0, round($acum + $pct, 2));
+            $item['porcentaje'] = $pct;
+            $item['acumulado_pct'] = $acum;
+            $item['clase_abc'] = ($idx === 0 || $acumPrev < 80.0) ? 'A' : ($acumPrev < 95.0 ? 'B' : 'C');
+        }
+        unset($item);
+
+        return $lista;
+    }
+
+    /**
+     * Construye el Top de Productos Vendidos con análisis Pareto 80/20 (A / B / C)
+     * a partir de las órdenes de despacho vinculadas a los DTE del rango consultado.
+     */
+    protected function construirResumenProductos(array $registros, int $idEmpresa): array
+    {
+        $idsOrden = [];
+        foreach ($registros as $row) {
+            if (empty($row['invalidado']) && !empty($row['id_orden_despacho'])) {
+                $idsOrden[] = (int)$row['id_orden_despacho'];
+            }
+        }
+        $idsOrden = array_values(array_unique($idsOrden));
+        if (empty($idsOrden)) {
+            return [];
+        }
+
+        $detalles = DB::table('ordenes_despacho_detalle as d')
+            ->join('productos as p', function ($join) {
+                $join->on('d.id_producto', '=', 'p.id_producto')
+                     ->on('d.id_empresa', '=', 'p.id_empresa');
+            })
+            ->leftJoin('familias as f', function ($join) {
+                $join->on('p.id_familia', '=', 'f.id_familia')
+                     ->on('p.id_empresa', '=', 'f.id_empresa');
+            })
+            ->where('d.id_empresa', $idEmpresa)
+            ->whereIn('d.id_orden_despacho', $idsOrden)
+            ->select(
+                'p.id_producto',
+                'p.codigo',
+                'p.descripcion',
+                'p.milimetros',
+                'p.pulgadas',
+                'p.peso_lb_mts',
+                'f.nombre as familia_nombre',
+                DB::raw('COUNT(d.id_detalle) as cortes'),
+                DB::raw('SUM(d.cantidad_metros) as total_metros'),
+                DB::raw('SUM(d.cantidad_libras + IFNULL(d.merma_libras, 0)) as total_libras'),
+                DB::raw('SUM((d.cantidad_libras + IFNULL(d.merma_libras, 0)) * IFNULL(d.precio_venta_sin_iva, 0)) as venta_neta')
+            )
+            ->groupBy('p.id_producto', 'p.codigo', 'p.descripcion', 'p.milimetros', 'p.pulgadas', 'p.peso_lb_mts', 'f.nombre')
+            ->orderByDesc('venta_neta')
+            ->get();
+
+        $totalVentaProd = 0.0;
+        foreach ($detalles as $d) {
+            $totalVentaProd += (float)$d->venta_neta;
+        }
+
+        $lista = [];
+        $acum = 0.0;
+        foreach ($detalles as $idx => $d) {
+            $venta = round((float)$d->venta_neta, 2);
+            $pct = $totalVentaProd > 0 ? round(($venta / $totalVentaProd) * 100, 2) : 0.00;
+            $acumPrev = $acum;
+            $acum = min(100.0, round($acum + $pct, 2));
+            $lista[] = [
+                'id_producto'    => $d->id_producto,
+                'codigo'         => $d->codigo ?: '-',
+                'descripcion'    => $d->descripcion,
+                'familia_nombre' => $d->familia_nombre ?: '-',
+                'cortes'         => (int)$d->cortes,
+                'total_metros'   => round((float)$d->total_metros, 4),
+                'total_libras'   => round((float)$d->total_libras, 2),
+                'venta_neta'     => $venta,
+                'porcentaje'     => $pct,
+                'acumulado_pct'  => $acum,
+                'clase_abc'      => ($idx === 0 || $acumPrev < 80.0) ? 'A' : ($acumPrev < 95.0 ? 'B' : 'C'),
+            ];
+        }
 
         return $lista;
     }

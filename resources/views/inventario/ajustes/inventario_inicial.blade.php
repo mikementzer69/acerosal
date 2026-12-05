@@ -164,6 +164,24 @@
             {{-- FORMULARIO --}}
             <form id="formInicial" method="POST" action="{{ route('inventario.inicial.store') }}">
                 @csrf
+
+            {{-- BUSCADOR RÁPIDO POR CÓDIGO, DESCRIPCIÓN O MEDIDA --}}
+            <div class="row mb-3">
+                <div class="col-12" style="position: relative;">
+                    <label class="label-dark" style="color: #63b3ed;">
+                        <i class="fas fa-search"></i> Buscador Rápido (Código, Descripción o Medida mm / plg)
+                    </label>
+                    <input type="text"
+                           id="buscadorRapidoInicial"
+                           class="input-dark"
+                           autocomplete="off"
+                           placeholder="Escriba código (ej. 1110003), descripción o medida (ej. 130, 5/8) para seleccionar calidad y producto automáticamente...">
+                    <div id="resultadosBuscadorInicial"
+                         style="display:none; position:absolute; left:15px; right:15px; top:100%; z-index:1050; background:#1a202c; border:1px solid #63b3ed; border-radius:0 0 8px 8px; max-height:260px; overflow-y:auto; box-shadow:0 12px 28px rgba(0,0,0,0.5);">
+                    </div>
+                </div>
+            </div>
+
             <div class="row">
                 {{-- 1. FAMILIA (EL AMARRE) --}}
                 <div class="col-md-3 mb-3">
@@ -415,6 +433,95 @@ document.addEventListener('DOMContentLoaded', function() {
         // Recalcular todo si ya había datos
         recalcularTodaLaTabla();
     });
+
+    // Buscador rápido por código, descripción o medida
+    const inputBuscar = document.getElementById('buscadorRapidoInicial');
+    const listaResultados = document.getElementById('resultadosBuscadorInicial');
+    let timerBuscar = null;
+
+    if (inputBuscar && listaResultados) {
+        inputBuscar.addEventListener('input', function() {
+            const q = this.value.trim();
+            clearTimeout(timerBuscar);
+            if (q.length < 1) {
+                listaResultados.style.display = 'none';
+                listaResultados.innerHTML = '';
+                return;
+            }
+            timerBuscar = setTimeout(() => {
+                fetch(`{{ route('inventario.inicial.buscar_productos') }}?q=${encodeURIComponent(q)}`)
+                    .then(r => r.json())
+                    .then(items => {
+                        if (!items.length) {
+                            listaResultados.innerHTML = '<div style="padding:10px 14px; color:#94a3b8; font-size:13px;">Sin coincidencias.</div>';
+                            listaResultados.style.display = 'block';
+                            return;
+                        }
+                        listaResultados.innerHTML = items.map(p => {
+                            const med = [p.milimetros ? `${p.milimetros} mm` : '', p.pulgadas ? `${p.pulgadas}"` : ''].filter(Boolean).join(' / ');
+                            return `<div class="item-busq-ini"
+                                         data-familia="${p.id_familia}"
+                                         data-producto="${p.id_producto}"
+                                         data-factor="${parseFloat(p.peso_lb_mts || 0)}"
+                                         data-texto="${(p.codigo || '')} - ${(p.descripcion || '').replace(/"/g, '&quot;')}"
+                                         style="padding:9px 14px; border-bottom:1px solid #2d3748; cursor:pointer; display:flex; justify-content:space-between; align-items:center; gap:10px;"
+                                         onmouseover="this.style.background='#2b6cb0'"
+                                         onmouseout="this.style.background='transparent'">
+                                        <div>
+                                            <strong style="color:#fbbf24;">${p.codigo || '-'}</strong>
+                                            <span style="color:#f8fafc; margin-left:6px;">${p.descripcion}</span>
+                                            ${med ? `<span style="color:#93c5fd; font-size:12px; margin-left:6px;">(${med})</span>` : ''}
+                                        </div>
+                                        <span style="color:#94a3b8; font-size:11px; white-space:nowrap;">${p.familia_nombre || ''}</span>
+                                    </div>`;
+                        }).join('');
+                        listaResultados.style.display = 'block';
+
+                        listaResultados.querySelectorAll('.item-busq-ini').forEach(el => {
+                            el.addEventListener('click', function() {
+                                const idFam = this.dataset.familia;
+                                const idProd = this.dataset.producto;
+                                const factor = parseFloat(this.dataset.factor) || 0;
+                                inputBuscar.value = this.dataset.texto;
+                                listaResultados.style.display = 'none';
+
+                                const selFam = document.getElementById('id_familia');
+                                if (selFam) selFam.value = idFam;
+
+                                if (typeof cargarProductos === 'function') {
+                                    cargarProductos(idFam);
+                                    // Esperar a que carguen las opciones y seleccionar el producto exacto
+                                    let intentos = 0;
+                                    const iv = setInterval(() => {
+                                        intentos++;
+                                        const selP = document.getElementById('id_producto');
+                                        if (selP && !selP.disabled && selP.querySelector(`option[value="${idProd}"]`)) {
+                                            selP.value = idProd;
+                                            selP.dispatchEvent(new Event('change'));
+                                            if (relacionActual <= 0 && factor > 0) {
+                                                relacionActual = factor;
+                                                document.getElementById('info-factor').textContent = relacionActual.toFixed(4);
+                                                recalcularTodaLaTabla();
+                                            }
+                                            clearInterval(iv);
+                                        } else if (intentos > 30) {
+                                            clearInterval(iv);
+                                        }
+                                    }, 120);
+                                }
+                            });
+                        });
+                    })
+                    .catch(() => { listaResultados.style.display = 'none'; });
+            }, 220);
+        });
+
+        document.addEventListener('click', function(e) {
+            if (!inputBuscar.contains(e.target) && !listaResultados.contains(e.target)) {
+                listaResultados.style.display = 'none';
+            }
+        });
+    }
 });
 
 function agregarFila() {

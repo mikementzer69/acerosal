@@ -883,4 +883,49 @@ class InventarioInicialController extends Controller
         }
         return $indice - 1;
     }
+
+    /**
+     * Buscador rápido por código, descripción o medida (mm / pulgadas) para Carga Inicial.
+     */
+    public function buscarProductos(Request $request)
+    {
+        $q = trim((string) $request->input('q', ''));
+        $idEmpresa = session('idEmpresa');
+
+        if (mb_strlen($q) < 1) {
+            return response()->json([]);
+        }
+
+        $like = '%' . $q . '%';
+
+        $productos = DB::table('productos as p')
+            ->leftJoin('familias as f', function ($join) {
+                $join->on('p.id_familia', '=', 'f.id_familia')
+                     ->on('p.id_empresa', '=', 'f.id_empresa');
+            })
+            ->where('p.id_empresa', $idEmpresa)
+            ->where('p.eliminado', 0)
+            ->where(function ($sub) use ($like) {
+                $sub->where('p.codigo', 'like', $like)
+                    ->orWhere('p.descripcion', 'like', $like)
+                    ->orWhere('p.milimetros', 'like', $like)
+                    ->orWhere('p.pulgadas', 'like', $like)
+                    ->orWhere('f.nombre', 'like', $like);
+            })
+            ->select(
+                'p.id_producto',
+                'p.id_familia',
+                'p.codigo',
+                'p.descripcion',
+                'p.milimetros',
+                'p.pulgadas',
+                'p.peso_lb_mts',
+                'f.nombre as familia_nombre'
+            )
+            ->orderBy('p.codigo')
+            ->limit(30)
+            ->get();
+
+        return response()->json($productos);
+    }
 }

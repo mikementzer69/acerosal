@@ -201,6 +201,23 @@
          FILTROS DE BÚSQUEDA
     ========================== --}}
     <div class="consulta-filter-card">
+        {{-- BUSCADOR RÁPIDO POR CÓDIGO, DESCRIPCIÓN O MEDIDA --}}
+        <div style="margin-bottom: 14px; display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap;">
+            <div style="flex: 1; min-width: 260px;">
+                <label class="consulta-label" style="color: #38bdf8;">
+                    <i class="fa-solid fa-magnifying-glass"></i> BUSCADOR RÁPIDO (CÓDIGO, DESCRIPCIÓN O MEDIDA mm / plg)
+                </label>
+                <input type="text"
+                       id="inputBusquedaRapida"
+                       class="consulta-select"
+                       placeholder="Ej: 1110003, VCN 150, 130, 5/8, 1 1/4..."
+                       onkeydown="if(event.key === 'Enter'){ event.preventDefault(); realizarConsulta(); }">
+            </div>
+            <button type="button" class="btn-secondary consulta-btn" style="background: #334155; color: #e2e8f0; border: 1px solid #475569;" onclick="limpiarFiltrosConsulta()">
+                <i class="fa-solid fa-eraser"></i> LIMPIAR
+            </button>
+        </div>
+
         <div class="consulta-filter-grid">
             <div class="consulta-col">
                 <label class="consulta-label">
@@ -399,23 +416,35 @@ function cargarPiezas(idProducto) {
         });
 }
 
+function limpiarFiltrosConsulta() {
+    const inp = document.getElementById('inputBusquedaRapida');
+    if (inp) inp.value = '';
+    document.getElementById('selectFamilia').value = '';
+    cargarProductos('');
+}
+
 // FUNCIÓN B: El botón CONSULTAR (Muestra el resumen)
 function realizarConsulta() {
     const idFam = document.getElementById('selectFamilia').value;
     const idProd = document.getElementById('selectProducto').value;
+    const busqueda = (document.getElementById('inputBusquedaRapida')?.value || '').trim();
     const tablaBody = document.querySelector('table tbody');
     const contador = document.getElementById('contadorProductos');
 
-    if (!idFam && !idProd) {
+    if (!idFam && !idProd && !busqueda) {
         if (contador) contador.innerText = '0';
-        tablaBody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-4">Por favor, seleccione al menos una Familia / Calidad para realizar la consulta.</td></tr>';
+        tablaBody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-4">Ingrese un código/descripción/medida o seleccione una Familia / Calidad para realizar la consulta.</td></tr>';
         return;
     }
 
-    tablaBody.innerHTML = '<tr><td colspan="6" class="text-center">🔍 Consultando Acerosal...</td></tr>';
+    tablaBody.innerHTML = '<tr><td colspan="6" class="text-center">🔍 Consultando inventario...</td></tr>';
 
-    // Asegurate de que esta ruta esté en tu web.php
-    const url = `{{ route('inventario.filtrar') }}?id_familia=${idFam}&id_producto=${idProd}`;
+    const params = new URLSearchParams();
+    if (idFam) params.append('id_familia', idFam);
+    if (idProd) params.append('id_producto', idProd);
+    if (busqueda) params.append('busqueda', busqueda);
+
+    const url = `{{ route('inventario.filtrar') }}?${params.toString()}`;
 
     fetch(url)
         .then(res => res.json())
