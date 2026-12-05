@@ -120,6 +120,17 @@
                 </div>
             </div>
 
+            {{-- Banner superior cuando existe un borrador guardado --}}
+            <div id="bannerBorradorInventario" style="display: none; align-items: center; justify-content: space-between; gap: 15px; flex-wrap: wrap; background: rgba(14, 165, 233, 0.15); border: 1px solid #0ea5e9; border-radius: 8px; padding: 12px 16px; margin-bottom: 18px;">
+                <div style="color: #e0f2fe; font-size: 0.95rem;">
+                    <i class="fa-solid fa-clock-rotate-left" style="color: #38bdf8; margin-right: 6px;"></i>
+                    <strong>Borrador disponible:</strong> Tienes piezas guardadas en borrador para esta factura.
+                </div>
+                <button type="button" onclick="document.getElementById('btnRestaurarBorrador')?.click()" style="background: #0ea5e9; color: #fff; border: none; border-radius: 6px; padding: 8px 16px; font-weight: 700; cursor: pointer;">
+                    <i class="fa-solid fa-rotate-left"></i> Restaurar Borrador
+                </button>
+            </div>
+
             {{-- Contenedor de Lotes --}}
             <div id="contenedorLotes"></div>
 
@@ -199,6 +210,27 @@
 
     // 2. LÓGICA DE GUARDADO CON RESET (Mimetiza el botón "Revisar")
     $(document).ready(function() {
+        // Detectar automáticamente cuando inventario.js habilita #btnRestaurarBorrador
+        const btnRestaurarEl = document.getElementById('btnRestaurarBorrador');
+        const bannerBorrador = document.getElementById('bannerBorradorInventario');
+        if (btnRestaurarEl && bannerBorrador) {
+            let ultimoDisparoCompra = null;
+            const syncBannerBorrador = () => {
+                const visible = btnRestaurarEl.style.display && btnRestaurarEl.style.display !== 'none';
+                bannerBorrador.style.display = visible ? 'flex' : 'none';
+                if (visible && ultimoDisparoCompra !== idCompraActiva) {
+                    ultimoDisparoCompra = idCompraActiva;
+                    setTimeout(() => {
+                        if (btnRestaurarEl.style.display !== 'none') {
+                            btnRestaurarEl.click();
+                        }
+                    }, 250);
+                }
+            };
+            const obs = new MutationObserver(syncBannerBorrador);
+            obs.observe(btnRestaurarEl, { attributes: true, attributeFilter: ['style'] });
+        }
+
         const btnVisible = $('#btnGuardarPREVIO');
         const btnReal = $('#btnGuardarInventario');
 

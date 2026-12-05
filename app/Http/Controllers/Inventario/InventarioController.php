@@ -143,11 +143,41 @@ class InventarioController extends Controller
                     ];
                 });
 
-            // Buscamos si existe un borrador para esta compra y usuario
+            // Buscamos si existe un borrador para esta compra (priorizando el usuario actual)
+            $idUsuarioActual = session('idUsuario') ?? 1;
             $borrador = InventarioBorrador::where('id_compra', $id)
-                ->where('id_usuario', session('idUsuario') ?? 1)
                 ->where('id_empresa', session('idEmpresa'))
+                ->orderByRaw('CASE WHEN id_usuario = ? THEN 0 ELSE 1 END', [$idUsuarioActual])
+                ->orderByDesc('id_borrador')
                 ->first();
+
+            $borradorData = null;
+            if ($borrador && !empty($borrador->datos_json)) {
+                $decoded = json_decode($borrador->datos_json, true);
+                if (is_array($decoded)) {
+                    // Sincronizar metros/pesos frescos de compra_producto dentro del borrador
+                    $mapaDetalle = [];
+                    foreach ($detalle as $dItem) {
+                        $mapaDetalle[(string) $dItem['idProductos']] = $dItem;
+                    }
+                    if (!empty($decoded['lotes']) && is_array($decoded['lotes'])) {
+                        foreach ($decoded['lotes'] as $idProdKey => &$loteDraft) {
+                            if (isset($mapaDetalle[(string) $idProdKey]) && is_array($loteDraft)) {
+                                $fresco = $mapaDetalle[(string) $idProdKey];
+                                $pesoLbFresco = (float) $fresco['Peso_Total_Libras'];
+                                $metrosFrescos = (float) $fresco['Cantidad_Total_Metros'];
+                                $loteDraft['Peso_Total_Libras'] = $pesoLbFresco;
+                                $loteDraft['Cantidad_Total_Metros'] = $metrosFrescos;
+                                if ($metrosFrescos > 0) {
+                                    $loteDraft['Relacion_Cantidad_Peso'] = $pesoLbFresco / $metrosFrescos;
+                                }
+                            }
+                        }
+                        unset($loteDraft);
+                    }
+                    $borradorData = $decoded;
+                }
+            }
 
             return response()->json([
                 'success' => true,
@@ -160,7 +190,7 @@ class InventarioController extends Controller
                     'Estado'         => $estadoCompra, // 👈 LA LLAVE PARA EL JS
                 ],
                 'detalle' => $detalle,
-                'borrador' => $borrador ? json_decode($borrador->datos_json) : null,
+                'borrador' => $borradorData,
                 'id_borrador' => $borrador ? $borrador->id_borrador : null,
             ]);
 
