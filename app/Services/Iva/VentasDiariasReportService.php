@@ -13,11 +13,15 @@ use Illuminate\Support\Facades\Schema;
 class VentasDiariasReportService
 {
     public const FORMAS_PAGO = [
-        '01' => 'Efectivo (Billetes y monedas)',
-        '05' => 'Transferencia / Depósito Bancario',
-        '03' => 'Tarjeta Crédito',
+        '01' => 'Billetes y monedas',
         '02' => 'Tarjeta Débito',
+        '03' => 'Tarjeta Crédito',
         '04' => 'Cheque',
+        '05' => 'Transferencia / Depósito Bancario',
+        '06' => 'Giro bancario',
+        '08' => 'Monedero electrónico',
+        '09' => 'Dinero electrónico',
+        '99' => 'Saldo a favor',
     ];
 
     protected DteClientService $dteClient;
@@ -113,12 +117,14 @@ class VentasDiariasReportService
             $totales[$campo] = round($totales[$campo], 2);
         }
 
-        // Agrupar resumen por vendedor con valores y porcentajes de participación
+        // Agrupar resumen por vendedor y por condición + forma de pago
         $resumenVendedores = $this->construirResumenVendedores($registros, $totales['total']);
+        $resumenPagos = $this->construirResumenPagos($registros, $totales['total']);
 
         $condicionLabel = match ($condicionOperacion) {
             1 => 'Contado',
             2 => 'A Crédito',
+            3 => 'Otro (Mixto)',
             default => 'General (Todos)',
         };
 
@@ -129,6 +135,7 @@ class VentasDiariasReportService
         $condicionTituloPrint = match ($condicionOperacion) {
             1 => 'Contado',
             2 => 'A Crédito',
+            3 => 'Otro (Mixto)',
             default => 'General',
         };
 
@@ -137,17 +144,24 @@ class VentasDiariasReportService
             $condicionTituloPrint .= ' / ' . $formaPagoLabel;
         }
 
+        // Evitar textos de prueba en empresas.razon_social (ej. "razon de pruebas");
+        // priorizar el nombre legal registrado en el Emisor DTE o empresas.nombre.
+        $razonLimpia = trim((string)($empresa->razon_social ?? ''));
+        if ($razonLimpia !== '' && str_contains(mb_strtolower($razonLimpia, 'UTF-8'), 'prueba')) {
+            $razonLimpia = '';
+        }
         $empresaNombre = trim((string)(
-            $empresa->razon_social
-            ?? $empresa->nombre
-            ?? ($emisorApi['nombre_razon_social'] ?? 'ACEROSAL S.A. DE C.V.')
+            ($emisorApi['nombre_razon_social'] ?? '')
+            ?: ($empresa->nombre ?? '')
+            ?: $razonLimpia
+            ?: 'ACEROSAL S.A. DE C.V.'
         ));
 
         return [
             'empresa' => [
                 'id_empresa'   => $idEmpresa,
                 'nombre'       => $empresaNombre,
-                'razon_social' => $empresa->razon_social ?? $empresaNombre,
+                'razon_social' => $empresaNombre,
                 'nit'          => $empresa->nit ?? ($emisorApi['nit'] ?? null),
                 'nrc'          => $empresa->nrc ?? ($emisorApi['nrc'] ?? null),
                 'direccion'    => $empresa->direccion ?? null,
@@ -173,6 +187,7 @@ class VentasDiariasReportService
             'registros'              => $registros,
             'totales'                => $totales,
             'resumen_vendedores'     => $resumenVendedores,
+            'resumen_pagos'          => $resumenPagos,
             'vendedores_disponibles' => $this->obtenerVendedoresDisponibles(),
         ];
     }
@@ -343,10 +358,13 @@ class VentasDiariasReportService
                 'vendedor_key'          => $vendedorKey,
                 'vendedor_nombre'       => $vendedorNombre,
                 'condicion_operacion'   => $condicionOp,
-                'condicion_texto'       => $condicionOp === 2 ? 'A Crédito' : 'Contado',
-                'forma_pago'            => str_pad((string)($doc['forma_pago'] ?? '01'), 2, '0', STR_PAD_LEFT),
-                'forma_pago_texto'      => $doc['forma_pago_texto']
-                    ?? (self::FORMAS_PAGO[str_pad((string)($doc['forma_pago'] ?? '01'), 2, '0', STR_PAD_LEFT)] ?? 'Efectivo'),
+                'condicion_texto'       => match ($condicionOp) {
+                    2 => 'A Crédito',
+                    3 => 'Otro (Mixto)',
+                    default => 'Contado',
+                },
+                'forma_pago'            => ($codFp = str_pad((string)($doc['forma_pago'] ?? '01'), 2, '0', STR_PAD_LEFT)),
+                'forma_pago_texto'      => self::FORMAS_PAGO[$codFp] ?? ($doc['forma_pago_texto'] ?? 'Billetes y monedas'),
                 'gravada'               => $gravada,
                 'iva'                   => $ivaColumna,
                 'perc_ret'              => $percRet,
@@ -499,6 +517,67 @@ class VentasDiariasReportService
         unset($item);
 
         usort($lista, fn($a, $b) => $b['total'] <=> $a['total']);
+
+        return $lista;
+    }
+
+    /**
+     * Construye el resumen agrupado por Condición de Operación y Forma de Pago (CAT-016 / CAT-017).
+     */
+    protected function construirResumenPagos(array $registros, float $granTotal): array
+    {
+        $mapa = [];
+
+        foreach ($registros as $row) {
+            $condOp = (int)($row['condicion_operacion'] ?? 1);
+            $condTxt = $row['condicion_texto'] ?? ($condOp === 2 ? 'A Crédito' : ($condOp === 3 ? 'Otro (Mixto)' : 'Contado'));
+            $codFp = str_pad((string)($row['forma_pago'] ?? '01'), 2, '0', STR_PAD_LEFT);
+            $fpTxt = self::FORMAS_PAGO[$codFp] ?? ($row['forma_pago_texto'] ?? 'Billetes y monedas');
+
+            $key = "{$condOp}|{$codFp}";
+            if (!isset($mapa[$key])) {
+                $mapa[$key] = [
+                    'condicion_operacion' => $condOp,
+                    'condicion_texto'     => $condTxt,
+                    'forma_pago'          => $codFp,
+                    'forma_pago_texto'    => $fpTxt,
+                    'cantidad_docs'       => 0,
+                    'gravada'             => 0.00,
+                    'iva'                 => 0.00,
+                    'perc_ret'            => 0.00,
+                    'total'               => 0.00,
+                    'saldo'               => 0.00,
+                    'porcentaje'          => 0.00,
+                ];
+            }
+
+            $mapa[$key]['cantidad_docs']++;
+            $mapa[$key]['gravada'] += $row['gravada'];
+            $mapa[$key]['iva'] += $row['iva'];
+            $mapa[$key]['perc_ret'] += $row['perc_ret'];
+            $mapa[$key]['total'] += $row['total'];
+            $mapa[$key]['saldo'] += $row['saldo'];
+        }
+
+        $lista = array_values($mapa);
+        foreach ($lista as &$item) {
+            $item['gravada'] = round($item['gravada'], 2);
+            $item['iva'] = round($item['iva'], 2);
+            $item['perc_ret'] = round($item['perc_ret'], 2);
+            $item['total'] = round($item['total'], 2);
+            $item['saldo'] = round($item['saldo'], 2);
+            $item['porcentaje'] = $granTotal != 0.0
+                ? round(($item['total'] / $granTotal) * 100, 2)
+                : 0.00;
+        }
+        unset($item);
+
+        usort($lista, function ($a, $b) {
+            if ($a['condicion_operacion'] !== $b['condicion_operacion']) {
+                return $a['condicion_operacion'] <=> $b['condicion_operacion'];
+            }
+            return $b['total'] <=> $a['total'];
+        });
 
         return $lista;
     }

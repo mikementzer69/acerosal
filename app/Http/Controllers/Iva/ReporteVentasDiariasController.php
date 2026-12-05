@@ -109,6 +109,7 @@ class ReporteVentasDiariasController extends Controller
         $totales = $reporte['totales'];
         $registros = $reporte['registros'];
         $vendedores = $reporte['resumen_vendedores'];
+        $resumenPagos = $reporte['resumen_pagos'] ?? [];
 
         $tituloSub = "Informe de Ventas desde {$filtros['fecha_inicio_fmt']} hasta {$filtros['fecha_fin_fmt']} — {$filtros['condicion_print']}";
 
@@ -189,6 +190,64 @@ class ReporteVentasDiariasController extends Controller
             ['v' => $totales['saldo'], 's' => SimpleXlsxExporter::STYLE_TOTAL_CURR, 't' => 'n'],
         ];
         $merges[] = "A{$totalRowNum}:H{$totalRowNum}";
+
+        // Espaciado + Cuadro Agrupado por Condición y Forma de Pago en la misma hoja
+        $rows[] = [];
+        $rows[] = [];
+
+        $secPagoRowNum = count($rows) + 1;
+        $rows[] = [
+            ['v' => 'RESUMEN POR CONDICIÓN Y FORMA DE PAGO', 's' => SimpleXlsxExporter::STYLE_SECTION_HDR],
+            ['v' => '', 's' => SimpleXlsxExporter::STYLE_SECTION_HDR],
+            ['v' => '', 's' => SimpleXlsxExporter::STYLE_SECTION_HDR],
+            ['v' => '', 's' => SimpleXlsxExporter::STYLE_SECTION_HDR],
+            ['v' => '', 's' => SimpleXlsxExporter::STYLE_SECTION_HDR],
+            ['v' => '', 's' => SimpleXlsxExporter::STYLE_SECTION_HDR],
+            ['v' => '', 's' => SimpleXlsxExporter::STYLE_SECTION_HDR],
+            ['v' => '', 's' => SimpleXlsxExporter::STYLE_SECTION_HDR],
+            ['v' => '', 's' => SimpleXlsxExporter::STYLE_SECTION_HDR],
+        ];
+        $merges[] = "A{$secPagoRowNum}:I{$secPagoRowNum}";
+
+        $rows[] = [
+            ['v' => 'Condición', 's' => SimpleXlsxExporter::STYLE_TH],
+            ['v' => 'Forma de Pago', 's' => SimpleXlsxExporter::STYLE_TH],
+            ['v' => 'Cant. Docs', 's' => SimpleXlsxExporter::STYLE_TH],
+            ['v' => 'Gravada', 's' => SimpleXlsxExporter::STYLE_TH],
+            ['v' => 'I.V.A.', 's' => SimpleXlsxExporter::STYLE_TH],
+            ['v' => 'Perc/Ret', 's' => SimpleXlsxExporter::STYLE_TH],
+            ['v' => 'Total', 's' => SimpleXlsxExporter::STYLE_TH],
+            ['v' => 'Saldo', 's' => SimpleXlsxExporter::STYLE_TH],
+            ['v' => '% Participación', 's' => SimpleXlsxExporter::STYLE_TH],
+        ];
+
+        foreach ($resumenPagos as $rp) {
+            $rows[] = [
+                ['v' => $rp['condicion_texto'], 's' => SimpleXlsxExporter::STYLE_TD_CENTER],
+                ['v' => $rp['forma_pago_texto'], 's' => SimpleXlsxExporter::STYLE_TD_LEFT],
+                ['v' => $rp['cantidad_docs'], 's' => SimpleXlsxExporter::STYLE_TD_INT, 't' => 'n'],
+                ['v' => $rp['gravada'], 's' => SimpleXlsxExporter::STYLE_TD_CURRENCY, 't' => 'n'],
+                ['v' => $rp['iva'], 's' => SimpleXlsxExporter::STYLE_TD_CURRENCY, 't' => 'n'],
+                ['v' => $rp['perc_ret'], 's' => SimpleXlsxExporter::STYLE_TD_CURRENCY, 't' => 'n'],
+                ['v' => $rp['total'], 's' => SimpleXlsxExporter::STYLE_TD_CURRENCY, 't' => 'n'],
+                ['v' => $rp['saldo'], 's' => SimpleXlsxExporter::STYLE_TD_CURRENCY, 't' => 'n'],
+                ['v' => round($rp['porcentaje'] / 100, 6), 's' => SimpleXlsxExporter::STYLE_TD_PERCENT, 't' => 'n'],
+            ];
+        }
+
+        $totalPagoRowNum = count($rows) + 1;
+        $rows[] = [
+            ['v' => '', 's' => SimpleXlsxExporter::STYLE_TOTAL_LABEL],
+            ['v' => 'TOTAL POR FORMA DE PAGO', 's' => SimpleXlsxExporter::STYLE_TOTAL_LABEL],
+            ['v' => $totales['cantidad_docs'], 's' => SimpleXlsxExporter::STYLE_TOTAL_INT, 't' => 'n'],
+            ['v' => $totales['gravada'], 's' => SimpleXlsxExporter::STYLE_TOTAL_CURR, 't' => 'n'],
+            ['v' => $totales['iva'], 's' => SimpleXlsxExporter::STYLE_TOTAL_CURR, 't' => 'n'],
+            ['v' => $totales['perc_ret'], 's' => SimpleXlsxExporter::STYLE_TOTAL_CURR, 't' => 'n'],
+            ['v' => $totales['total'], 's' => SimpleXlsxExporter::STYLE_TOTAL_CURR, 't' => 'n'],
+            ['v' => $totales['saldo'], 's' => SimpleXlsxExporter::STYLE_TOTAL_CURR, 't' => 'n'],
+            ['v' => ($totales['total'] != 0 ? 1.0 : 0.0), 's' => SimpleXlsxExporter::STYLE_TOTAL_PCT, 't' => 'n'],
+        ];
+        $merges[] = "A{$totalPagoRowNum}:B{$totalPagoRowNum}";
 
         // Espaciado + Cuadro de Vendedores en la misma hoja
         $rows[] = [];

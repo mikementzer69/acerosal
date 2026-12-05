@@ -160,6 +160,7 @@
         $totales = $reporte['totales'];
         $registros = $reporte['registros'];
         $vendedores = $reporte['resumen_vendedores'];
+        $resumenPagos = $reporte['resumen_pagos'] ?? [];
     @endphp
 
     <table class="header-table">
@@ -233,6 +234,58 @@
             </tfoot>
         @endif
     </table>
+
+    {{-- CUADRO RESUMEN POR CONDICIÓN Y FORMA DE PAGO --}}
+    <div class="vendedor-box" style="margin-bottom: 12px;">
+        <div class="vendedor-box-title">
+            Resumen de Ventas por Condición y Forma de Pago
+        </div>
+        <table class="vendedor-table">
+            <thead>
+                <tr>
+                    <th style="width: 14%;">Condición</th>
+                    <th style="width: 26%;">Forma de Pago</th>
+                    <th class="center" style="width: 8%;">Docs</th>
+                    <th class="num" style="width: 11%;">Gravada</th>
+                    <th class="num" style="width: 9%;">I.V.A.</th>
+                    <th class="num" style="width: 11%;">Total</th>
+                    <th class="num" style="width: 11%;">Saldo</th>
+                    <th class="num" style="width: 10%;">% Part.</th>
+                </tr>
+            </thead>
+            <tbody>
+                @forelse($resumenPagos as $rp)
+                    <tr>
+                        <td>{{ $rp['condicion_texto'] }}</td>
+                        <td>{{ $rp['forma_pago_texto'] }}</td>
+                        <td class="center">{{ $rp['cantidad_docs'] }}</td>
+                        <td class="num">${{ number_format($rp['gravada'], 2) }}</td>
+                        <td class="num">${{ number_format($rp['iva'], 2) }}</td>
+                        <td class="num" style="font-weight: bold;">${{ number_format($rp['total'], 2) }}</td>
+                        <td class="num">{{ abs($rp['saldo']) > 0.0001 ? '$' . number_format($rp['saldo'], 2) : '-' }}</td>
+                        <td class="num" style="font-weight: bold;">{{ number_format($rp['porcentaje'], 2) }}%</td>
+                    </tr>
+                @empty
+                    <tr>
+                        <td colspan="8" class="empty-msg">Sin datos de forma de pago para resumir.</td>
+                    </tr>
+                @endforelse
+            </tbody>
+            @if(!empty($resumenPagos))
+                <tfoot>
+                    <tr>
+                        <td colspan="2">TOTAL POR FORMA DE PAGO</td>
+                        <td class="center">{{ $totales['cantidad_docs'] }}</td>
+                        <td class="num">${{ number_format($totales['gravada'], 2) }}</td>
+                        <td class="num">${{ number_format($totales['iva'], 2) }}</td>
+                        <td class="num">${{ number_format($totales['total'], 2) }}</td>
+                        <td class="num">{{ abs($totales['saldo']) > 0.0001 ? '$' . number_format($totales['saldo'], 2) : '-' }}</td>
+                        <td class="num">{{ $totales['total'] != 0 ? '100.00%' : '0.00%' }}</td>
+                    </tr>
+                </tfoot>
+            @endif
+        </table>
+    </div>
 
     {{-- CUADRO RESUMEN POR VENDEDOR --}}
     <div class="vendedor-box">

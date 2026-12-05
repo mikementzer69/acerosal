@@ -7,6 +7,7 @@
     $totales    = $reporte['totales'];
     $registros  = $reporte['registros'];
     $vendedores = $reporte['resumen_vendedores'];
+    $resumenPagos = $reporte['resumen_pagos'] ?? [];
 
     $exportParams = array_filter([
         'fecha_inicio'        => $filtros['fecha_inicio'],
@@ -317,6 +318,71 @@
             </div>
         </div>
     @endif
+
+    {{-- CUADRO RESUMEN POR CONDICIÓN Y FORMA DE PAGO --}}
+    <div class="erp-table-container" style="border: 1px solid #10b981; margin-bottom: 18px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; padding: 0 4px; flex-wrap: wrap; gap: 8px;">
+            <h3 style="margin: 0; font-size: 15px; color: #34d399;">
+                <i class="fa-solid fa-money-check-dollar"></i> Cuadro Resumen por Condición y Forma de Pago
+            </h3>
+            <span style="font-size: 12px; color: #94a3b8;">
+                Montos agrupados por condición (Contado / Crédito) y forma de pago homologada
+            </span>
+        </div>
+
+        <table class="erp-table">
+            <thead>
+                <tr>
+                    <th style="width: 130px;">Condición</th>
+                    <th>Forma de Pago</th>
+                    <th style="text-align: center; width: 100px;">Cant. Docs</th>
+                    <th style="text-align: right; width: 115px;">Gravada</th>
+                    <th style="text-align: right; width: 105px;">I.V.A.</th>
+                    <th style="text-align: right; width: 105px;">Perc/Ret</th>
+                    <th style="text-align: right; width: 125px;">Total</th>
+                    <th style="text-align: right; width: 115px;">Saldo</th>
+                    <th style="text-align: right; width: 140px;">% Partic.</th>
+                </tr>
+            </thead>
+            <tbody>
+                @forelse($resumenPagos as $rp)
+                    <tr>
+                        <td style="font-weight: 600; color: {{ $rp['condicion_operacion'] === 2 ? '#fbbf24' : '#34d399' }};">
+                            {{ $rp['condicion_texto'] }}
+                        </td>
+                        <td style="color: #f8fafc;">{{ $rp['forma_pago_texto'] }}</td>
+                        <td style="text-align: center;">{{ $rp['cantidad_docs'] }}</td>
+                        <td style="text-align: right;">${{ number_format($rp['gravada'], 2) }}</td>
+                        <td style="text-align: right;">${{ number_format($rp['iva'], 2) }}</td>
+                        <td style="text-align: right;">{{ abs($rp['perc_ret']) > 0.0001 ? '$' . number_format($rp['perc_ret'], 2) : '-' }}</td>
+                        <td style="text-align: right; font-weight: 700; color: #4ade80;">${{ number_format($rp['total'], 2) }}</td>
+                        <td style="text-align: right; color: {{ abs($rp['saldo']) > 0.0001 ? '#fbbf24' : '#94a3b8' }};">{{ abs($rp['saldo']) > 0.0001 ? '$' . number_format($rp['saldo'], 2) : '-' }}</td>
+                        <td style="text-align: right; font-weight: 700; color: #38bdf8;">{{ number_format($rp['porcentaje'], 2) }}%</td>
+                    </tr>
+                @empty
+                    <tr>
+                        <td colspan="9" class="no-results" style="padding: 18px;">
+                            Sin datos de forma de pago para el rango seleccionado.
+                        </td>
+                    </tr>
+                @endforelse
+            </tbody>
+            @if(!empty($resumenPagos))
+                <tfoot>
+                    <tr class="total-row-edit">
+                        <td colspan="2">TOTAL POR FORMA DE PAGO</td>
+                        <td style="text-align: center;">{{ $totales['cantidad_docs'] }}</td>
+                        <td style="text-align: right;">${{ number_format($totales['gravada'], 2) }}</td>
+                        <td style="text-align: right;">${{ number_format($totales['iva'], 2) }}</td>
+                        <td style="text-align: right;">{{ abs($totales['perc_ret']) > 0.0001 ? '$' . number_format($totales['perc_ret'], 2) : '-' }}</td>
+                        <td style="text-align: right; color: #4ade80;">${{ number_format($totales['total'], 2) }}</td>
+                        <td style="text-align: right; color: #fbbf24;">{{ abs($totales['saldo']) > 0.0001 ? '$' . number_format($totales['saldo'], 2) : '-' }}</td>
+                        <td style="text-align: right; color: #38bdf8;">{{ $totales['total'] != 0 ? '100.00%' : '0.00%' }}</td>
+                    </tr>
+                </tfoot>
+            @endif
+        </table>
+    </div>
 
     {{-- CUADRO RESUMEN DE VENTAS POR VENDEDOR --}}
     <div class="erp-table-container" style="border: 1px solid #3b82f6;">
