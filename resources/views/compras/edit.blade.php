@@ -17,6 +17,17 @@
         </div>
     @endif
 
+    @if($errors->any())
+        <div class="form-alert form-error" style="background: #7f1d1d; color: #fecaca; padding: 12px 16px; border-radius: 6px; margin-bottom: 16px;">
+            <strong>Revisa los siguientes campos:</strong>
+            <ul style="margin: 6px 0 0 18px;">
+                @foreach($errors->all() as $err)
+                    <li>{{ $err }}</li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
+
     {{-- Variables JS --}}
     <script>
         window.urlProductosPorFamilia = "{{ url('productos/por-familia') }}";
@@ -25,6 +36,7 @@
     <form action="{{ route('compras.update', $compra->id_compra) }}" method="POST" id="formCompraEdit" class="erp-form">
         @csrf
         @method('PUT')
+        <input type="hidden" name="payload_detalle_json" id="payload_detalle_json" value="">
 
         {{-- ============================================================
              SECCIÓN 1: DATOS GENERALES
@@ -90,7 +102,7 @@
 
             <div style="flex: 1; min-width: 100px;">
                 <label for="tasa_cambio" style="display:block; margin-bottom: 8px; color: #ddd;">Tasa Cambio *</label>
-                <input type="number" step="0.0001" name="tasa_cambio" id="tasa_cambio" value="{{ old('tasa_cambio', $compra->tasa_cambio) }}" required
+                <input type="number" step="any" name="tasa_cambio" id="tasa_cambio" value="{{ old('tasa_cambio', $compra->tasa_cambio) }}" required
                        style="width: 100%; padding: 10px; background-color: #111; color: #fff; border: 1px solid #444; border-radius: 4px;">
             </div>
         </div>
@@ -120,7 +132,7 @@
                             </select>
                         </td>
                         <td>
-                            <input type="number" step="0.01" name="valor_usd[]" value="{{ $costo->valor_usd }}" class="form-control campo-costo-usd">
+                            <input type="number" step="any" name="valor_usd[]" value="{{ $costo->valor_usd }}" class="form-control campo-costo-usd">
                         </td>
                         <td style="text-align: center;">
                             <button type="button" class="btn-eliminar-fila btn btn-danger btn-sm">X</button>
@@ -209,13 +221,13 @@
                                         </td>
                                         <td><input type="text" value="{{ $prod->producto->milimetros }}" class="form-input-table input-mm-prod" readonly style="background: #f9f9f9; text-align: center;"></td>
                                         <td><input type="text" value="{{ $prod->producto->pulgadas }}" class="form-input-table input-plg-prod" readonly style="background: #f9f9f9; text-align: center;"></td>
-                                        <td><input type="number" step="0.0001" name="cantidad[]" value="{{ $prod->cantidad }}" class="form-input-table input-cantidad" oninput="calcularFila(this)"></td>
-                                        <td><input type="number" step="0.0001" name="peso_kg[]" value="{{ number_format($prod->peso_kg, 4, '.', '') }}" class="form-input-table input-peso" oninput="calcularFila(this)"></td>
-                                        <td><input type="number" step="0.0001" name="peso_lb[]" value="{{ number_format($prod->peso_libra, 4, '.', '') }}" class="form-input-table input-libras" readonly style="background: #f9f9f9;"></td>
-                                        <td><input type="number" step="0.0001" name="precio_kg_eur[]" value="{{ number_format($prod->precio_kg_eu, 4, '.', '') }}" class="form-input-table input-precio-eu" oninput="calcularFila(this)"></td>
-                                        <td><input type="number" step="0.0001" name="precio_kg_usd[]" value="{{ number_format($prod->precio_kg_usd, 4, '.', '') }}" class="form-input-table input-precio-usd" {{ (float)$prod->precio_kg_eu > 0 ? 'readonly style="background: #eef;"' : '' }} oninput="calcularFila(this)"></td>
-                                        <td><input type="number" step="0.01" name="importe_eur[]" value="{{ number_format($prod->importe_eu, 2, '.', '') }}" class="form-input-table input-importe-eu" readonly></td>
-                                        <td><input type="number" step="0.01" name="importe_usd[]" value="{{ number_format($prod->importe_dolares, 2, '.', '') }}" class="form-input-table input-importe-usd" readonly style="font-weight: bold;"></td>
+                                        <td><input type="number" step="any" name="cantidad[]" value="{{ $prod->cantidad }}" class="form-input-table input-cantidad" oninput="calcularFila(this)"></td>
+                                        <td><input type="number" step="any" name="peso_kg[]" value="{{ number_format($prod->peso_kg, 4, '.', '') }}" class="form-input-table input-peso" oninput="calcularFila(this)"></td>
+                                        <td><input type="number" step="any" value="{{ number_format($prod->peso_libra, 4, '.', '') }}" class="form-input-table input-libras" readonly style="background: #f9f9f9;"></td>
+                                        <td><input type="number" step="any" name="precio_kg_eur[]" value="{{ number_format($prod->precio_kg_eu, 4, '.', '') }}" class="form-input-table input-precio-eu" oninput="calcularFila(this)"></td>
+                                        <td><input type="number" step="any" name="precio_kg_usd[]" value="{{ number_format($prod->precio_kg_usd, 4, '.', '') }}" class="form-input-table input-precio-usd" {{ (float)$prod->precio_kg_eu > 0 ? 'readonly style="background: #eef;"' : '' }} oninput="calcularFila(this)"></td>
+                                        <td><input type="number" step="any" value="{{ number_format($prod->importe_eu, 2, '.', '') }}" class="form-input-table input-importe-eu" readonly></td>
+                                        <td><input type="number" step="any" value="{{ number_format($prod->importe_dolares, 2, '.', '') }}" class="form-input-table input-importe-usd" readonly style="font-weight: bold;"></td>
                                         <td style="text-align: center;">
                                             <input type="hidden" name="familia_producto[]" value="{{ $familiaComp->id_familia }}">
                                             <button type="button" class="btn-eliminar-fila" style="background: #dc2626; color: #fff; border: none; border-radius: 4px; width: 32px; height: 32px; cursor: pointer;">X</button>
@@ -497,10 +509,20 @@ async function refrescarPesosCompraEdit() {
                     title: `${cambios.length} ${cambios.length === 1 ? 'producto actualizado' : 'productos actualizados'}`,
                     html: `<p style="font-size:0.9em; color:#cbd5e1; margin-bottom:10px;">Se recalcularon los metros con el peso por metro vigente en Productos:</p>
                            <ul style="max-height:220px; overflow-y:auto; padding-left:18px; margin:0 0 10px 0;">${listaHtml}</ul>
-                           <p style="font-size:0.8em; color:#fbbf24; margin:0;">Presiona <strong>Actualizar Compra</strong> para guardar los cambios en la base de datos.</p>`,
-                    confirmButtonText: 'Entendido',
+                           <p style="font-size:0.8em; color:#fbbf24; margin:0;">¿Deseas guardar los cambios en la base de datos ahora?</p>`,
+                    showCancelButton: true,
+                    confirmButtonText: 'Sí, guardar ahora',
+                    cancelButtonText: 'Solo revisar',
                     confirmButtonColor: '#0d9488',
                     background: '#1f2937', color: '#fff'
+                }).then((res) => {
+                    if (res.isConfirmed) {
+                        const formEdit = document.getElementById('formCompraEdit');
+                        if (formEdit) {
+                            empaquetarDetalleCompraEdit();
+                            formEdit.submit();
+                        }
+                    }
                 });
             } else {
                 alert(`Se actualizaron ${cambios.length} producto(s). Presiona "Actualizar Compra" para guardar.`);
@@ -537,7 +559,63 @@ function confirmarAnulacion() {
     }
 }
 
+function empaquetarDetalleCompraEdit() {
+    const payload = {
+        id_producto: [],
+        familia_producto: [],
+        cantidad: [],
+        peso_kg: [],
+        precio_kg_eur: [],
+        precio_kg_usd: [],
+        id_costo: [],
+        valor_usd: []
+    };
+
+    document.querySelectorAll('#contenedorFamilias .fila-producto').forEach(tr => {
+        const idProd = tr.querySelector('input[name="id_producto[]"], select[name="id_producto[]"]')?.value || '';
+        const idFam  = tr.querySelector('input[name="familia_producto[]"]')?.value || '';
+        const cant   = tr.querySelector('.input-cantidad')?.value || '0';
+        const kg     = tr.querySelector('.input-peso')?.value || '0';
+        const pEu    = tr.querySelector('.input-precio-eu')?.value || '0';
+        const pUsd   = tr.querySelector('.input-precio-usd')?.value || '0';
+        if (idProd) {
+            payload.id_producto.push(idProd);
+            payload.familia_producto.push(idFam);
+            payload.cantidad.push(cant);
+            payload.peso_kg.push(kg);
+            payload.precio_kg_eur.push(pEu);
+            payload.precio_kg_usd.push(pUsd);
+        }
+    });
+
+    document.querySelectorAll('#tablaCostos tbody tr').forEach(tr => {
+        const idCosto = tr.querySelector('select[name="id_costo[]"]')?.value || '';
+        const valUsd  = tr.querySelector('input[name="valor_usd[]"]')?.value || '0';
+        if (idCosto) {
+            payload.id_costo.push(idCosto);
+            payload.valor_usd.push(valUsd);
+        }
+    });
+
+    const hiddenPayload = document.getElementById('payload_detalle_json');
+    if (hiddenPayload) {
+        hiddenPayload.value = JSON.stringify(payload);
+    }
+
+    // Evitar superar PHP max_input_vars en facturas grandes
+    document.querySelectorAll('#contenedorFamilias .fila-producto input[name], #contenedorFamilias .fila-producto select[name], #tablaCostos tbody input[name], #tablaCostos tbody select[name]').forEach(el => {
+        el.disabled = true;
+    });
+}
+
 document.addEventListener("DOMContentLoaded", function() {
+    const formEdit = document.getElementById('formCompraEdit');
+    if (formEdit) {
+        formEdit.addEventListener('submit', function() {
+            empaquetarDetalleCompraEdit();
+        });
+    }
+
     // Al cargar, deshabilitamos familias ya agregadas en el select
     let familiasCargadas = @json($compra->compraFamilias->pluck('id_familia'));
     familiasCargadas.forEach(id => {

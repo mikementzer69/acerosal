@@ -512,7 +512,16 @@ class CompraController extends Controller
             && (int) ($compra->nueva_compra ?? 1) === 1;
 
         try {
-            if (empty($request->id_producto) || count(array_filter($request->id_producto)) === 0) {
+            $payloadDetalle = null;
+            if ($request->filled('payload_detalle_json')) {
+                $decoded = json_decode($request->input('payload_detalle_json'), true);
+                if (is_array($decoded)) {
+                    $payloadDetalle = $decoded;
+                }
+            }
+
+            $idsProductos = $payloadDetalle ? ($payloadDetalle['id_producto'] ?? []) : $request->input('id_producto', []);
+            if (empty($idsProductos) || count(array_filter($idsProductos)) === 0) {
                 return back()->with('error', 'No puede registrar una compra sin productos.')->withInput();
             }
 
@@ -554,12 +563,11 @@ class CompraController extends Controller
                 $productosPorFamilia = [];
                 $productosProcesados = 0;
 
-                $idsProductos = $request->input('id_producto', []);
-                $familiasProductos = $request->input('familia_producto', []);
-                $cantidades = $request->input('cantidad', []);
-                $pesosKg = $request->input('peso_kg', []);
-                $preciosEur = $request->input('precio_kg_eur', []);
-                $preciosUsd = $request->input('precio_kg_usd', []);
+                $familiasProductos = $payloadDetalle ? ($payloadDetalle['familia_producto'] ?? []) : $request->input('familia_producto', []);
+                $cantidades = $payloadDetalle ? ($payloadDetalle['cantidad'] ?? []) : $request->input('cantidad', []);
+                $pesosKg = $payloadDetalle ? ($payloadDetalle['peso_kg'] ?? []) : $request->input('peso_kg', []);
+                $preciosEur = $payloadDetalle ? ($payloadDetalle['precio_kg_eur'] ?? []) : $request->input('precio_kg_eur', []);
+                $preciosUsd = $payloadDetalle ? ($payloadDetalle['precio_kg_usd'] ?? []) : $request->input('precio_kg_usd', []);
 
                 for ($i = 0; $i < count($idsProductos); $i++) {
                     $idProd = (int) ($idsProductos[$i] ?? 0);
@@ -616,9 +624,9 @@ class CompraController extends Controller
 
                 // Costos adicionales
                 $totalCostosUSD = 0;
-                $idsCostos = $request->input('id_costo', []);
-                $valoresUsd = $request->input('valor_usd', []);
-                $valoresEu = $request->input('valor_eu', []);
+                $idsCostos = $payloadDetalle ? ($payloadDetalle['id_costo'] ?? []) : $request->input('id_costo', []);
+                $valoresUsd = $payloadDetalle ? ($payloadDetalle['valor_usd'] ?? []) : $request->input('valor_usd', []);
+                $valoresEu = $payloadDetalle ? ($payloadDetalle['valor_eu'] ?? []) : $request->input('valor_eu', []);
                 for ($j = 0; $j < count($valoresUsd); $j++) {
                     if (empty($idsCostos[$j])) {
                         continue;
