@@ -17,8 +17,16 @@
             </span>
         </h2>
 
-        <div style="background: #2d3748; color: #fff; padding: 8px 20px; border-radius: 30px; font-size: 0.9rem; border: 1px solid #4a5568;">
-            <i class="fa-regular fa-calendar"></i> Ingreso: {{ $compra->fecha_ingreso }}
+        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+            <a href="{{ route('compras.pdf', $compra->id_compra) }}" style="background: #dc2626; color: #fff; padding: 8px 16px; border-radius: 6px; font-size: 0.88rem; font-weight: 600; text-decoration: none;">
+                <i class="fa-solid fa-file-pdf"></i> Descargar PDF
+            </a>
+            <a href="{{ route('compras.excel', $compra->id_compra) }}" style="background: #16a34a; color: #fff; padding: 8px 16px; border-radius: 6px; font-size: 0.88rem; font-weight: 600; text-decoration: none;">
+                <i class="fa-solid fa-file-excel"></i> Descargar Excel
+            </a>
+            <div style="background: #2d3748; color: #fff; padding: 8px 20px; border-radius: 30px; font-size: 0.9rem; border: 1px solid #4a5568;">
+                <i class="fa-regular fa-calendar"></i> Ingreso: {{ $compra->fecha_ingreso }}
+            </div>
         </div>
     </div>
 

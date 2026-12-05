@@ -315,8 +315,15 @@ Route::prefix('compras')->group(function () {
     Route::delete('/borrador/eliminar/{id}', [CompraController::class, 'eliminarBorrador'])
         ->name('compras.borrador.eliminar');
 
+    Route::get('/borrador/{id}/pdf', [CompraController::class, 'exportarBorradorPdf'])
+        ->name('compras.borrador.pdf');
+    Route::get('/borrador/{id}/excel', [CompraController::class, 'exportarBorradorExcel'])
+        ->name('compras.borrador.excel');
+
     // 1. Ver el detalle de una compra (ESTA ES LA QUE TE FALTA)
     Route::get('/compras/{id}', [CompraController::class, 'show'])->name('compras.show');
+    Route::get('/compras/{id}/pdf', [CompraController::class, 'exportarCompraPdf'])->name('compras.pdf');
+    Route::get('/compras/{id}/excel', [CompraController::class, 'exportarCompraExcel'])->name('compras.excel');
 
     // 2. Formulario de edición
     Route::get('/compras/{id}/editar', [CompraController::class, 'edit'])->name('compras.edit');

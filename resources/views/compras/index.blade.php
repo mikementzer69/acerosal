@@ -97,6 +97,12 @@
                         <td style="text-align: right; color: #888;">---</td>
 
                         <td style="text-align: center; white-space: nowrap;">
+                            <a href="{{ route('compras.borrador.pdf', $b->id_borrador) }}" class="btn-danger" style="background-color: #dc2626; padding: 6px 9px; font-size: 0.82rem; text-decoration: none; border: none; border-radius: 4px; color: #fff; margin-right: 4px;" title="Descargar Borrador en PDF">
+                                <i class="fa-solid fa-file-pdf"></i>
+                            </a>
+                            <a href="{{ route('compras.borrador.excel', $b->id_borrador) }}" class="btn-primary" style="background-color: #16a34a; padding: 6px 9px; font-size: 0.82rem; text-decoration: none; border: none; border-radius: 4px; color: #fff; margin-right: 4px;" title="Descargar Borrador en Excel">
+                                <i class="fa-solid fa-file-excel"></i>
+                            </a>
                             <a href="{{ route('compras.nueva', ['draft' => $b->id_borrador]) }}" class="btn-primary" style="background-color: #0ea5e9; padding: 6px 12px; font-size: 0.85rem; text-decoration: none; border: none;" title="Continuar Borrador">
                                 <i class="fa-solid fa-pen"></i> Retomar
                             </a>
@@ -141,6 +147,12 @@
                     </td>
 
                     <td style="text-align: center; white-space: nowrap;">
+                        <a href="{{ route('compras.pdf', $c->id_compra) }}" style="background-color: #dc2626; color: #fff; padding: 6px 9px; font-size: 0.82rem; text-decoration: none; border-radius: 4px; margin-right: 4px;" title="Descargar Compra en PDF">
+                            <i class="fa-solid fa-file-pdf"></i>
+                        </a>
+                        <a href="{{ route('compras.excel', $c->id_compra) }}" style="background-color: #16a34a; color: #fff; padding: 6px 9px; font-size: 0.82rem; text-decoration: none; border-radius: 4px; margin-right: 4px;" title="Descargar Compra en Excel">
+                            <i class="fa-solid fa-file-excel"></i>
+                        </a>
                         <a href="{{ route('compras.show', $c->id_compra) }}" class="btn-secondary" style="padding: 6px 12px; font-size: 0.85rem; text-decoration: none; border: 1px solid #555; margin-right: 5px;" title="Ver Detalle">
                             <i class="fa-regular fa-eye"></i>
                         </a>

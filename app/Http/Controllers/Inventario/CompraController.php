@@ -18,6 +18,8 @@ use App\Models\Inventario\Producto;
 use App\Models\Inventario\Lote;
 use App\Models\Inventario\Pieza;
 use App\Models\Inventario\CompraBorrador;
+use App\Services\SimpleXlsxExporter;
+use Barryvdh\DomPDF\Facade\Pdf;
 
 class CompraController extends Controller
 {
@@ -438,5 +440,447 @@ class CompraController extends Controller
                              ->with('error', 'Error al actualizar: ' . $e->getMessage())
                              ->withInput();
         }
+    }
+
+    /**
+     * Exportar Borrador de Compra a PDF.
+     */
+    public function exportarBorradorPdf($id)
+    {
+        $borrador = CompraBorrador::where('id_borrador', $id)
+            ->where('id_empresa', session('idEmpresa'))
+            ->firstOrFail();
+
+        $datos = $this->prepararDatosExportacionBorrador($borrador);
+        $slug = preg_replace('/[^A-Za-z0-9_-]/', '_', $datos['numero_factura'] ?: ('Borrador_' . $id));
+
+        return Pdf::loadView('compras.pdf_compra', compact('datos'))
+            ->setPaper('letter', 'portrait')
+            ->download("Borrador_Compra_{$slug}.pdf");
+    }
+
+    /**
+     * Exportar Borrador de Compra a Excel (.xlsx).
+     */
+    public function exportarBorradorExcel($id)
+    {
+        $borrador = CompraBorrador::where('id_borrador', $id)
+            ->where('id_empresa', session('idEmpresa'))
+            ->firstOrFail();
+
+        $datos = $this->prepararDatosExportacionBorrador($borrador);
+        $slug = preg_replace('/[^A-Za-z0-9_-]/', '_', $datos['numero_factura'] ?: ('Borrador_' . $id));
+
+        return $this->generarRespuestaExcelCompra($datos, "Borrador_Compra_{$slug}.xlsx");
+    }
+
+    /**
+     * Exportar Compra Registrada a PDF.
+     */
+    public function exportarCompraPdf($id)
+    {
+        $compra = Compra::with([
+            'proveedor',
+            'compraFamilias.familia',
+            'compraProductos.producto.familia',
+            'compraCostos.costo',
+        ])
+            ->where('id_empresa', session('idEmpresa'))
+            ->findOrFail($id);
+
+        $datos = $this->prepararDatosExportacionCompra($compra);
+        $slug = preg_replace('/[^A-Za-z0-9_-]/', '_', $compra->numero_factura ?: ('Compra_' . $id));
+
+        return Pdf::loadView('compras.pdf_compra', compact('datos'))
+            ->setPaper('letter', 'portrait')
+            ->download("Compra_{$slug}.pdf");
+    }
+
+    /**
+     * Exportar Compra Registrada a Excel (.xlsx).
+     */
+    public function exportarCompraExcel($id)
+    {
+        $compra = Compra::with([
+            'proveedor',
+            'compraFamilias.familia',
+            'compraProductos.producto.familia',
+            'compraCostos.costo',
+        ])
+            ->where('id_empresa', session('idEmpresa'))
+            ->findOrFail($id);
+
+        $datos = $this->prepararDatosExportacionCompra($compra);
+        $slug = preg_replace('/[^A-Za-z0-9_-]/', '_', $compra->numero_factura ?: ('Compra_' . $id));
+
+        return $this->generarRespuestaExcelCompra($datos, "Compra_{$slug}.xlsx");
+    }
+
+    private function prepararDatosExportacionCompra(Compra $compra): array
+    {
+        $familias = [];
+        $totalKg = 0.0;
+        $totalLb = 0.0;
+        $totalEur = 0.0;
+        $totalUsd = 0.0;
+
+        foreach ($compra->compraFamilias as $f) {
+            $kg = (float) $f->peso_total_kg;
+            $lb = (float) $f->peso_total_libras;
+            $eur = (float) $f->importe_total_eu;
+            $usd = (float) $f->importe_total_dolares;
+            $totalKg += $kg;
+            $totalLb += $lb;
+            $totalEur += $eur;
+            $totalUsd += $usd;
+
+            $familias[] = [
+                'nombre'          => $f->familia->nombre ?? ('Familia #' . $f->id_familia),
+                'numero_factura'  => $f->numero_factura ?: $compra->numero_factura,
+                'peso_kg'         => $kg,
+                'peso_lb'         => $lb,
+                'importe_eur'     => $eur,
+                'importe_usd'     => $usd,
+                'precio_cif'      => (float) $f->precio_cif,
+                'costo_bodega_lb' => (float) $f->precio_unitario_bodega,
+                'total_familia'   => (float) $f->total_familia,
+            ];
+        }
+
+        $productos = [];
+        foreach ($compra->compraProductos as $p) {
+            $productos[] = [
+                'familia'       => $p->producto->familia->nombre ?? '-',
+                'codigo'        => $p->producto->codigo ?? '-',
+                'descripcion'   => $p->producto->descripcion ?? ('Producto #' . $p->id_producto),
+                'cantidad'      => (float) $p->cantidad,
+                'peso_kg'       => (float) $p->peso_kg,
+                'peso_lb'       => (float) $p->peso_libra,
+                'precio_kg_eur' => (float) $p->precio_kg_eu,
+                'precio_kg_usd' => (float) $p->precio_kg_usd,
+                'importe_eur'   => (float) $p->importe_eu,
+                'importe_usd'   => (float) $p->importe_dolares,
+            ];
+        }
+
+        $costos = [];
+        $totalCostosUsd = 0.0;
+        foreach ($compra->compraCostos as $c) {
+            $vUsd = (float) $c->valor_usd;
+            $totalCostosUsd += $vUsd;
+            $costos[] = [
+                'nombre'    => $c->costo->nombre ?? ('Costo #' . $c->id_costo),
+                'valor_eur' => (float) ($c->valor_eu ?? 0),
+                'valor_usd' => $vUsd,
+            ];
+        }
+
+        $costoPorLb = $totalLb > 0 ? ($totalCostosUsd / $totalLb) : 0.0;
+
+        return [
+            'es_borrador'      => false,
+            'id_compra'        => $compra->id_compra,
+            'empresa_nombre'   => strtoupper((string) (session('nombreEmpresa') ?? 'ACEROSAL')),
+            'numero_factura'   => $compra->numero_factura ?: 'S/N',
+            'tipo_facturacion' => $compra->numero_factura === 'FACTURAS MÚLTIPLES' ? 'multiple' : 'unica',
+            'proveedor_nombre' => $compra->proveedor->nombre ?? 'Proveedor no asignado',
+            'fecha_ingreso'    => $compra->fecha_ingreso ?: '-',
+            'fecha_emision'    => $compra->fecha_emision_factura ?: '-',
+            'moneda'           => ((float) $compra->tasa_cambio != 1.0 && $totalEur > 0) ? 'EUR' : 'USD',
+            'tasa_cambio'      => (float) ($compra->tasa_cambio ?: 1),
+            'generado_en'      => now()->format('d/m/Y H:i'),
+            'familias'         => $familias,
+            'productos'        => $productos,
+            'costos'           => $costos,
+            'totales'          => [
+                'peso_kg'           => round($totalKg, 4),
+                'peso_lb'           => round($totalLb, 4),
+                'importe_eur'       => round($totalEur, 2),
+                'importe_usd'       => round($totalUsd, 2),
+                'total_costos_usd'  => round($totalCostosUsd, 2),
+                'costo_por_lb'      => round($costoPorLb, 4),
+                'total_factura_usd' => round($totalUsd + $totalCostosUsd, 2),
+            ],
+        ];
+    }
+
+    private function prepararDatosExportacionBorrador(CompraBorrador $borrador): array
+    {
+        $idEmpresa = session('idEmpresa');
+        $raw = json_decode((string) $borrador->datos_json, true) ?: [];
+
+        $proveedorNombre = 'Sin proveedor seleccionado';
+        if (!empty($raw['id_proveedor'])) {
+            $prov = Proveedor::find($raw['id_proveedor']);
+            if ($prov) {
+                $proveedorNombre = $prov->nombre;
+            }
+        }
+
+        // Mapas de respaldo para nombres de productos y costos
+        $costosMap = Costos::pluck('nombre', 'id_costo')->toArray();
+        $idsProds = [];
+        foreach (($raw['familias'] ?? []) as $fam) {
+            foreach (($fam['productos'] ?? []) as $pr) {
+                if (!empty($pr['id_producto'])) {
+                    $idsProds[] = (int) $pr['id_producto'];
+                }
+            }
+        }
+        $prodsMap = !empty($idsProds)
+            ? Producto::where('id_empresa', $idEmpresa)->whereIn('id_producto', array_unique($idsProds))->get()->keyBy('id_producto')
+            : collect();
+
+        $costos = [];
+        $totalCostosUsd = 0.0;
+        foreach (($raw['costos'] ?? []) as $c) {
+            $idC = $c['id_costo'] ?? null;
+            $vUsd = (float) ($c['valor_usd'] ?? 0);
+            if (empty($idC) && $vUsd <= 0) {
+                continue;
+            }
+            $totalCostosUsd += $vUsd;
+            $costos[] = [
+                'nombre'    => $costosMap[$idC] ?? ('Costo #' . ($idC ?: '-')),
+                'valor_eur' => (float) ($c['valor_eu'] ?? 0),
+                'valor_usd' => $vUsd,
+            ];
+        }
+
+        $totalKg = 0.0;
+        $totalLb = 0.0;
+        $totalEur = 0.0;
+        $totalUsd = 0.0;
+        $productos = [];
+        $familiasTemp = [];
+
+        foreach (($raw['familias'] ?? []) as $fam) {
+            $nomFam = $fam['nombre'] ?? ('Familia #' . ($fam['id_familia'] ?? '-'));
+            $facFam = !empty($fam['factura']) ? $fam['factura'] : ($raw['numero_factura'] ?? 'SIN NÚMERO');
+            $fKg = 0.0;
+            $fLb = 0.0;
+            $fEur = 0.0;
+            $fUsd = 0.0;
+
+            foreach (($fam['productos'] ?? []) as $pr) {
+                $idP = !empty($pr['id_producto']) ? (int) $pr['id_producto'] : 0;
+                $prodObj = $idP ? $prodsMap->get($idP) : null;
+                $kg = (float) ($pr['peso_kg'] ?? 0);
+                $lb = (float) ($pr['peso_lb'] ?? 0);
+                $eur = (float) ($pr['importe_eur'] ?? 0);
+                $usd = (float) ($pr['importe_usd'] ?? 0);
+
+                $fKg += $kg;
+                $fLb += $lb;
+                $fEur += $eur;
+                $fUsd += $usd;
+
+                $productos[] = [
+                    'familia'       => $nomFam,
+                    'codigo'        => $prodObj->codigo ?? '-',
+                    'descripcion'   => $prodObj->descripcion ?? ($idP ? "Producto #{$idP}" : 'Producto sin seleccionar'),
+                    'cantidad'      => (float) ($pr['cantidad'] ?? 0),
+                    'peso_kg'       => $kg,
+                    'peso_lb'       => $lb,
+                    'precio_kg_eur' => (float) ($pr['precio_kg_eur'] ?? 0),
+                    'precio_kg_usd' => (float) ($pr['precio_kg_usd'] ?? 0),
+                    'importe_eur'   => $eur,
+                    'importe_usd'   => $usd,
+                ];
+            }
+
+            $totalKg += $fKg;
+            $totalLb += $fLb;
+            $totalEur += $fEur;
+            $totalUsd += $fUsd;
+
+            $familiasTemp[] = [
+                'nombre'         => $nomFam,
+                'numero_factura' => $facFam,
+                'peso_kg'        => $fKg,
+                'peso_lb'        => $fLb,
+                'importe_eur'    => $fEur,
+                'importe_usd'    => $fUsd,
+            ];
+        }
+
+        $costoPorLb = $totalLb > 0 ? ($totalCostosUsd / $totalLb) : 0.0;
+        $familias = [];
+        foreach ($familiasTemp as $ft) {
+            $cif = $ft['peso_lb'] > 0 ? ($ft['importe_usd'] / $ft['peso_lb']) : 0.0;
+            $bodega = $cif + $costoPorLb;
+            $familias[] = array_merge($ft, [
+                'precio_cif'      => $cif,
+                'costo_bodega_lb' => $bodega,
+                'total_familia'   => $bodega * $ft['peso_lb'],
+            ]);
+        }
+
+        return [
+            'es_borrador'      => true,
+            'id_compra'        => $borrador->id_borrador,
+            'empresa_nombre'   => strtoupper((string) (session('nombreEmpresa') ?? 'ACEROSAL')),
+            'numero_factura'   => !empty($raw['numero_factura']) ? $raw['numero_factura'] : ('BORRADOR #' . $borrador->id_borrador),
+            'tipo_facturacion' => $raw['tipo_facturacion'] ?? 'unica',
+            'proveedor_nombre' => $proveedorNombre,
+            'fecha_ingreso'    => $raw['fecha_ingreso'] ?? '-',
+            'fecha_emision'    => $raw['fecha_emision_factura'] ?? '-',
+            'moneda'           => $raw['moneda'] ?? 'USD',
+            'tasa_cambio'      => (float) ($raw['tasa_cambio'] ?? 1),
+            'generado_en'      => now()->format('d/m/Y H:i'),
+            'familias'         => $familias,
+            'productos'        => $productos,
+            'costos'           => $costos,
+            'totales'          => [
+                'peso_kg'           => round($totalKg, 4),
+                'peso_lb'           => round($totalLb, 4),
+                'importe_eur'       => round($totalEur, 2),
+                'importe_usd'       => round($totalUsd, 2),
+                'total_costos_usd'  => round($totalCostosUsd, 2),
+                'costo_por_lb'      => round($costoPorLb, 4),
+                'total_factura_usd' => round($totalUsd + $totalCostosUsd, 2),
+            ],
+        ];
+    }
+
+    private function generarRespuestaExcelCompra(array $datos, string $filename)
+    {
+        $exporter = new SimpleXlsxExporter();
+
+        // HOJA 1: RESUMEN COMPRA (Datos Generales + Familias + Costos)
+        $r1 = [];
+        $m1 = ['A1:I1', 'A2:I2', 'A3:I3'];
+        $etiquetaEstado = $datos['es_borrador'] ? 'BORRADOR DE COMPRA (EN REVISIÓN)' : 'COMPRA REGISTRADA #' . $datos['id_compra'];
+
+        $r1[] = [['v' => $datos['empresa_nombre'], 's' => SimpleXlsxExporter::STYLE_TITLE]];
+        $r1[] = [['v' => "{$etiquetaEstado} — Factura: {$datos['numero_factura']}", 's' => SimpleXlsxExporter::STYLE_SUBTITLE]];
+        $r1[] = [['v' => "Proveedor: {$datos['proveedor_nombre']} | Ingreso: {$datos['fecha_ingreso']} | Emisión: {$datos['fecha_emision']} | Tasa: " . number_format($datos['tasa_cambio'], 4), 's' => SimpleXlsxExporter::STYLE_NORMAL]];
+        $r1[] = [];
+
+        $secFam = count($r1) + 1;
+        $r1[] = array_fill(0, 9, ['v' => '', 's' => SimpleXlsxExporter::STYLE_SECTION_HDR]);
+        $r1[count($r1) - 1][0]['v'] = 'RESUMEN POR CALIDAD / FAMILIA';
+        $m1[] = "A{$secFam}:I{$secFam}";
+
+        $r1[] = [
+            ['v' => 'Calidad / Familia', 's' => SimpleXlsxExporter::STYLE_TH],
+            ['v' => 'N° Factura', 's' => SimpleXlsxExporter::STYLE_TH],
+            ['v' => 'Peso KG', 's' => SimpleXlsxExporter::STYLE_TH],
+            ['v' => 'Peso LB', 's' => SimpleXlsxExporter::STYLE_TH],
+            ['v' => 'Importe EUR', 's' => SimpleXlsxExporter::STYLE_TH],
+            ['v' => 'Importe USD', 's' => SimpleXlsxExporter::STYLE_TH],
+            ['v' => 'CIF / lb (USD)', 's' => SimpleXlsxExporter::STYLE_TH],
+            ['v' => 'Bodega / lb (USD)', 's' => SimpleXlsxExporter::STYLE_TH],
+            ['v' => 'Total Familia (USD)', 's' => SimpleXlsxExporter::STYLE_TH],
+        ];
+
+        foreach ($datos['familias'] as $f) {
+            $r1[] = [
+                ['v' => $f['nombre'], 's' => SimpleXlsxExporter::STYLE_TD_LEFT],
+                ['v' => $f['numero_factura'], 's' => SimpleXlsxExporter::STYLE_TD_CENTER],
+                ['v' => round($f['peso_kg'], 4), 's' => SimpleXlsxExporter::STYLE_TD_CURRENCY, 't' => 'n'],
+                ['v' => round($f['peso_lb'], 4), 's' => SimpleXlsxExporter::STYLE_TD_CURRENCY, 't' => 'n'],
+                ['v' => round($f['importe_eur'], 2), 's' => SimpleXlsxExporter::STYLE_TD_CURRENCY, 't' => 'n'],
+                ['v' => round($f['importe_usd'], 2), 's' => SimpleXlsxExporter::STYLE_TD_CURRENCY, 't' => 'n'],
+                ['v' => round($f['precio_cif'], 4), 's' => SimpleXlsxExporter::STYLE_TD_CURRENCY, 't' => 'n'],
+                ['v' => round($f['costo_bodega_lb'], 4), 's' => SimpleXlsxExporter::STYLE_TD_CURRENCY, 't' => 'n'],
+                ['v' => round($f['total_familia'], 2), 's' => SimpleXlsxExporter::STYLE_TD_CURRENCY, 't' => 'n'],
+            ];
+        }
+
+        $totFamRow = count($r1) + 1;
+        $r1[] = [
+            ['v' => 'TOTALES', 's' => SimpleXlsxExporter::STYLE_TOTAL_LABEL],
+            ['v' => '', 's' => SimpleXlsxExporter::STYLE_TOTAL_LABEL],
+            ['v' => $datos['totales']['peso_kg'], 's' => SimpleXlsxExporter::STYLE_TOTAL_CURR, 't' => 'n'],
+            ['v' => $datos['totales']['peso_lb'], 's' => SimpleXlsxExporter::STYLE_TOTAL_CURR, 't' => 'n'],
+            ['v' => $datos['totales']['importe_eur'], 's' => SimpleXlsxExporter::STYLE_TOTAL_CURR, 't' => 'n'],
+            ['v' => $datos['totales']['importe_usd'], 's' => SimpleXlsxExporter::STYLE_TOTAL_CURR, 't' => 'n'],
+            ['v' => 0, 's' => SimpleXlsxExporter::STYLE_TOTAL_LABEL],
+            ['v' => $datos['totales']['costo_por_lb'], 's' => SimpleXlsxExporter::STYLE_TOTAL_CURR, 't' => 'n'],
+            ['v' => $datos['totales']['total_factura_usd'], 's' => SimpleXlsxExporter::STYLE_TOTAL_CURR, 't' => 'n'],
+        ];
+        $m1[] = "A{$totFamRow}:B{$totFamRow}";
+
+        $r1[] = [];
+        $secCos = count($r1) + 1;
+        $r1[] = array_fill(0, 3, ['v' => '', 's' => SimpleXlsxExporter::STYLE_SECTION_HDR]);
+        $r1[count($r1) - 1][0]['v'] = 'COSTOS ADICIONALES (FLETE / ADUANA / OTROS)';
+        $m1[] = "A{$secCos}:C{$secCos}";
+
+        $r1[] = [
+            ['v' => 'Concepto', 's' => SimpleXlsxExporter::STYLE_TH],
+            ['v' => 'Valor EUR', 's' => SimpleXlsxExporter::STYLE_TH],
+            ['v' => 'Valor USD', 's' => SimpleXlsxExporter::STYLE_TH],
+        ];
+        foreach ($datos['costos'] as $c) {
+            $r1[] = [
+                ['v' => $c['nombre'], 's' => SimpleXlsxExporter::STYLE_TD_LEFT],
+                ['v' => round($c['valor_eur'], 2), 's' => SimpleXlsxExporter::STYLE_TD_CURRENCY, 't' => 'n'],
+                ['v' => round($c['valor_usd'], 2), 's' => SimpleXlsxExporter::STYLE_TD_CURRENCY, 't' => 'n'],
+            ];
+        }
+        $r1[] = [
+            ['v' => 'TOTAL COSTOS ADICIONALES', 's' => SimpleXlsxExporter::STYLE_TOTAL_LABEL],
+            ['v' => '', 's' => SimpleXlsxExporter::STYLE_TOTAL_LABEL],
+            ['v' => $datos['totales']['total_costos_usd'], 's' => SimpleXlsxExporter::STYLE_TOTAL_CURR, 't' => 'n'],
+        ];
+
+        $exporter->addSheet('Resumen Compra', [28, 18, 13, 13, 14, 14, 14, 15, 17], $r1, $m1);
+
+        // HOJA 2: DETALLE DE PRODUCTOS
+        $r2 = [];
+        $m2 = ['A1:J1', 'A2:J2'];
+        $r2[] = [['v' => $datos['empresa_nombre'], 's' => SimpleXlsxExporter::STYLE_TITLE]];
+        $r2[] = [['v' => "Detalle de Productos — {$etiquetaEstado} ({$datos['numero_factura']})", 's' => SimpleXlsxExporter::STYLE_SUBTITLE]];
+        $r2[] = [];
+        $r2[] = [
+            ['v' => 'Calidad / Familia', 's' => SimpleXlsxExporter::STYLE_TH],
+            ['v' => 'Código', 's' => SimpleXlsxExporter::STYLE_TH],
+            ['v' => 'Producto', 's' => SimpleXlsxExporter::STYLE_TH],
+            ['v' => 'Cantidad', 's' => SimpleXlsxExporter::STYLE_TH],
+            ['v' => 'Peso KG', 's' => SimpleXlsxExporter::STYLE_TH],
+            ['v' => 'Peso LB', 's' => SimpleXlsxExporter::STYLE_TH],
+            ['v' => 'Precio KG (EUR)', 's' => SimpleXlsxExporter::STYLE_TH],
+            ['v' => 'Precio KG (USD)', 's' => SimpleXlsxExporter::STYLE_TH],
+            ['v' => 'Importe EUR', 's' => SimpleXlsxExporter::STYLE_TH],
+            ['v' => 'Importe USD', 's' => SimpleXlsxExporter::STYLE_TH],
+        ];
+        foreach ($datos['productos'] as $p) {
+            $r2[] = [
+                ['v' => $p['familia'], 's' => SimpleXlsxExporter::STYLE_TD_LEFT],
+                ['v' => $p['codigo'], 's' => SimpleXlsxExporter::STYLE_TD_CENTER],
+                ['v' => $p['descripcion'], 's' => SimpleXlsxExporter::STYLE_TD_LEFT],
+                ['v' => round($p['cantidad'], 2), 's' => SimpleXlsxExporter::STYLE_TD_CURRENCY, 't' => 'n'],
+                ['v' => round($p['peso_kg'], 4), 's' => SimpleXlsxExporter::STYLE_TD_CURRENCY, 't' => 'n'],
+                ['v' => round($p['peso_lb'], 4), 's' => SimpleXlsxExporter::STYLE_TD_CURRENCY, 't' => 'n'],
+                ['v' => round($p['precio_kg_eur'], 4), 's' => SimpleXlsxExporter::STYLE_TD_CURRENCY, 't' => 'n'],
+                ['v' => round($p['precio_kg_usd'], 4), 's' => SimpleXlsxExporter::STYLE_TD_CURRENCY, 't' => 'n'],
+                ['v' => round($p['importe_eur'], 2), 's' => SimpleXlsxExporter::STYLE_TD_CURRENCY, 't' => 'n'],
+                ['v' => round($p['importe_usd'], 2), 's' => SimpleXlsxExporter::STYLE_TD_CURRENCY, 't' => 'n'],
+            ];
+        }
+        $totProdRow = count($r2) + 1;
+        $r2[] = [
+            ['v' => 'TOTALES PRODUCTOS', 's' => SimpleXlsxExporter::STYLE_TOTAL_LABEL],
+            ['v' => '', 's' => SimpleXlsxExporter::STYLE_TOTAL_LABEL],
+            ['v' => '', 's' => SimpleXlsxExporter::STYLE_TOTAL_LABEL],
+            ['v' => '', 's' => SimpleXlsxExporter::STYLE_TOTAL_LABEL],
+            ['v' => $datos['totales']['peso_kg'], 's' => SimpleXlsxExporter::STYLE_TOTAL_CURR, 't' => 'n'],
+            ['v' => $datos['totales']['peso_lb'], 's' => SimpleXlsxExporter::STYLE_TOTAL_CURR, 't' => 'n'],
+            ['v' => '', 's' => SimpleXlsxExporter::STYLE_TOTAL_LABEL],
+            ['v' => '', 's' => SimpleXlsxExporter::STYLE_TOTAL_LABEL],
+            ['v' => $datos['totales']['importe_eur'], 's' => SimpleXlsxExporter::STYLE_TOTAL_CURR, 't' => 'n'],
+            ['v' => $datos['totales']['importe_usd'], 's' => SimpleXlsxExporter::STYLE_TOTAL_CURR, 't' => 'n'],
+        ];
+        $m2[] = "A{$totProdRow}:D{$totProdRow}";
+
+        $exporter->addSheet('Detalle Productos', [24, 14, 38, 12, 13, 13, 14, 14, 14, 14], $r2, $m2);
+
+        return response($exporter->generateBinary(), 200, [
+            'Content-Type'        => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Disposition' => 'attachment; filename="' . $filename . '"',
+            'Cache-Control'       => 'max-age=0',
+        ]);
     }
 }
