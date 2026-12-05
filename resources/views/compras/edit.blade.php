@@ -273,12 +273,26 @@
             </div>
         </div>
 
-        <div class="erp-actions" style="margin-top: 40px; text-align: center; display: flex; justify-content: center; gap: 20px;">
+        <div class="erp-actions" style="margin-top: 40px; text-align: center; display: flex; justify-content: center; gap: 20px; align-items: center; flex-wrap: wrap;">
             <button type="submit" class="btn-primary" style="padding: 12px 30px; font-size: 1rem;"><i class="fa-solid fa-rotate"></i> Actualizar Compra</button>
-            <button type="button" class="btn btn-danger" onclick="confirmarAnulacion()"><i class="fa-solid fa-trash-can"></i> Anular Factura</button>
+            @if(!empty($puedeAnular))
+                <button type="button" class="btn btn-danger" onclick="confirmarAnulacion()" style="padding: 12px 24px; font-size: 1rem; background: #991b1b; color: #fff; border: 1px solid #dc2626; border-radius: 4px; cursor: pointer;">
+                    <i class="fa-solid fa-ban"></i> Anular Compra
+                </button>
+            @else
+                <span style="padding: 10px 16px; font-size: 0.85rem; background: #1f2937; color: #9ca3af; border: 1px solid #374151; border-radius: 4px;" title="Las compras ya descargadas a bodega no se pueden anular">
+                    <i class="fa-solid fa-lock"></i> {{ (int)$compra->eliminado === 1 ? 'Compra Anulada' : 'Descargada a Bodega (No anulable)' }}
+                </span>
+            @endif
             <a href="{{ route('compras.index') }}" class="btn-secondary" style="padding: 12px 30px; text-decoration: none;">Cancelar</a>
         </div>
     </form>
+
+    @if(!empty($puedeAnular))
+        <form id="formAnularCompra" action="{{ route('compras.anular', $compra->id_compra) }}" method="POST" style="display: none;">
+            @csrf
+        </form>
+    @endif
 </div>
 
 <style>
@@ -327,9 +341,9 @@ function calcularFila(elemento) {
 }
 
 function confirmarAnulacion() {
-    if (confirm("¿Estás seguro de ANULAR esta factura? Se revertirá el inventario.")) {
-        // Lógica de anulación (puedes enviar a una ruta específica)
-        alert("Anulando...");
+    if (confirm("¿Estás seguro de ANULAR esta compra? Solo se anulan compras que aún no han sido descargadas a bodega.")) {
+        const formAnular = document.getElementById('formAnularCompra');
+        if (formAnular) formAnular.submit();
     }
 }
 

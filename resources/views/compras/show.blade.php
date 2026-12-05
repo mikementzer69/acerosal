@@ -14,6 +14,9 @@
                 @else
                     #{{ $compra->numero_factura }}
                 @endif
+                @if((int)($compra->eliminado ?? 0) === 1)
+                    <span style="display: inline-block; margin-left: 8px; padding: 3px 10px; font-size: 0.72rem; font-weight: 700; border-radius: 999px; background: #991b1b; color: #fecaca; letter-spacing: 0.5px;">ANULADA</span>
+                @endif
             </span>
         </h2>
 

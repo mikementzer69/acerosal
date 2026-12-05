@@ -119,12 +119,21 @@
             @endif
 
             @forelse($compras as $c)
-                <tr style="border-bottom: 1px solid #333; transition: background 0.3s;">
+                @php
+                    $estaAnulada = (int) ($c->eliminado ?? 0) === 1;
+                    $puedeAnular = !$estaAnulada
+                        && (int) ($c->lotes_activos_count ?? 0) === 0
+                        && (int) ($c->nueva_compra ?? 1) === 1;
+                @endphp
+                <tr style="border-bottom: 1px solid #333; transition: background 0.3s; {{ $estaAnulada ? 'opacity: 0.55; background-color: rgba(127, 29, 29, 0.18);' : '' }}">
                     <td style="text-align: center; color: #666;">{{ $c->id_compra }}</td>
 
                     <td style="font-weight: bold; color: #fff;">
-                        <i class="fa-solid fa-file-invoice" style="color: #888; margin-right: 5px;"></i>
-                        {{ $c->numero_factura }}
+                        <i class="fa-solid fa-file-invoice" style="color: {{ $estaAnulada ? '#ef4444' : '#888' }}; margin-right: 5px;"></i>
+                        <span style="{{ $estaAnulada ? 'text-decoration: line-through; color: #fca5a5;' : '' }}">{{ $c->numero_factura }}</span>
+                        @if($estaAnulada)
+                            <span style="display: inline-block; margin-left: 6px; padding: 2px 7px; font-size: 0.7rem; font-weight: 700; border-radius: 999px; background: #991b1b; color: #fecaca; letter-spacing: 0.5px;">ANULADA</span>
+                        @endif
                     </td>
 
                     <td style="color: #ddd;">{{ $c->proveedor->nombre ?? '---' }}</td>
@@ -156,9 +165,19 @@
                         <a href="{{ route('compras.show', $c->id_compra) }}" class="btn-secondary" style="padding: 6px 12px; font-size: 0.85rem; text-decoration: none; border: 1px solid #555; margin-right: 5px;" title="Ver Detalle">
                             <i class="fa-regular fa-eye"></i>
                         </a>
-                        <a href="{{ route('compras.edit', $c->id_compra) }}" class="btn-primary" style="padding: 6px 12px; font-size: 0.85rem; text-decoration: none; border: 1px solid #0056b3;" title="Editar Compra">
-                            <i class="fa-solid fa-pen-to-square"></i>
-                        </a>
+                        @if(!$estaAnulada)
+                            <a href="{{ route('compras.edit', $c->id_compra) }}" class="btn-primary" style="padding: 6px 12px; font-size: 0.85rem; text-decoration: none; border: 1px solid #0056b3; margin-right: 4px;" title="Editar Compra">
+                                <i class="fa-solid fa-pen-to-square"></i>
+                            </a>
+                        @endif
+                        @if($puedeAnular)
+                            <form action="{{ route('compras.anular', $c->id_compra) }}" method="POST" style="display:inline;" onsubmit="return confirm('¿Seguro que deseas ANULAR la compra #{{ addslashes($c->numero_factura) }}? Esta compra aún no ha sido descargada a bodega y quedará marcada como ANULADA.');">
+                                @csrf
+                                <button type="submit" style="background-color: #991b1b; color: #fff; padding: 6px 10px; font-size: 0.82rem; border: 1px solid #dc2626; border-radius: 4px; cursor: pointer;" title="Anular Compra (no descargada a bodega)">
+                                    <i class="fa-solid fa-ban"></i>
+                                </button>
+                            </form>
+                        @endif
                     </td>
                 </tr>
             @empty

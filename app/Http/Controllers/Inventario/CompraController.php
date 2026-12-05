@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 
 use App\Models\Inventario\Compra;
 use App\Models\Inventario\CompraProducto;
@@ -25,45 +26,67 @@ class CompraController extends Controller
 {
     public function anular($id)
     {
-        // 🔐 BLINDAJE: Solo permitimos que el ID llegue si pertenece a la empresa de la sesión
-        // dd("¡POR FIN LLEGÓ! El ID es: " . $id);
+        $idEmpresa = session('idEmpresa');
 
-        return DB::transaction(function () use ($id) {
-            // 1. Buscamos la compra con filtro de empresa y sus relaciones
-            $compra = Compra::with(['lotes.piezas' => function($q) {
-                $q->where('id_empresa', session('idEmpresa'));
-            }])
-            ->where('id_empresa', session('idEmpresa'))
-            ->findOrFail($id);
+        $compra = Compra::where('id_empresa', $idEmpresa)->findOrFail($id);
 
-            // 2. Recorremos los lotes
-            foreach ($compra->lotes as $lote) {
-                foreach ($lote->piezas as $pieza) {
+        if ((int) $compra->eliminado === 1) {
+            return redirect()->back()->with('error', 'Esta compra ya se encuentra anulada.');
+        }
 
-                    // VALIDACIÓN CRÍTICA: Movimientos registrados
-                    if ($pieza->cantidad_metros_actual < $pieza->cantidad_metros_inicial) {
-                        return redirect()->back()->with('error', "No se puede anular: La pieza {$pieza->codigo} ya tiene movimientos registrados.");
+        // VALIDACIÓN ESTRICTA: Solo se pueden anular compras que NO hayan sido descargadas a bodega
+        $tieneLotes = Lote::where('id_compra', $compra->id_compra)
+            ->where('id_empresa', $idEmpresa)
+            ->where('eliminado', 0)
+            ->exists();
+
+        $tieneMovimientos = Schema::hasTable('movimientos_inventario')
+            && DB::table('movimientos_inventario')
+                ->where('id_compra', $compra->id_compra)
+                ->where('id_empresa', $idEmpresa)
+                ->exists();
+
+        if ($tieneLotes || $tieneMovimientos || (int) ($compra->nueva_compra ?? 1) === 0) {
+            return redirect()->back()->with(
+                'error',
+                'No se puede anular esta compra porque ya fue descargada a bodega / inventario.'
+            );
+        }
+
+        try {
+            DB::transaction(function () use ($compra, $idEmpresa) {
+                $compra->eliminado = 1;
+                $compra->nueva_compra = 0;
+                if (Schema::hasColumn('compras', 'estado')) {
+                    $compra->estado = 'ANULADA';
+                }
+                $compra->save();
+
+                foreach (['compra_producto', 'compra_familia', 'compra_costo'] as $tabla) {
+                    if (Schema::hasTable($tabla) && Schema::hasColumn($tabla, 'eliminado')) {
+                        DB::table($tabla)
+                            ->where('id_compra', $compra->id_compra)
+                            ->where('id_empresa', $idEmpresa)
+                            ->update(['eliminado' => 1]);
                     }
-
-                    // Marcado lógico de la pieza (Stock fuera de inventario)
-                    $pieza->update([
-                        'eliminado' => 1,
-                        'estado' => 'ANULADA'
-                    ]);
                 }
 
-                // Marcado lógico del lote (Verificando empresa)
-                $lote->update(['eliminado' => 1]);
-            }
+                if (Schema::hasTable('inventario_borradores')) {
+                    DB::table('inventario_borradores')
+                        ->where('id_compra', $compra->id_compra)
+                        ->where('id_empresa', $idEmpresa)
+                        ->delete();
+                }
+            });
 
-            // 3. Anulación final de la compra principal
-            $compra->update([
-                'eliminado' => 1,
-                'estado' => 'ANULADA'
-            ]);
-
-            return redirect()->route('compras.index')->with('success', '¡Compra anulada y stock revertido con éxito!');
-        });
+            return redirect()->route('compras.index')->with(
+                'success',
+                "Compra #{$compra->numero_factura} anulada correctamente."
+            );
+        } catch (\Throwable $e) {
+            Log::error('Error anulando compra #' . $id . ': ' . $e->getMessage());
+            return redirect()->back()->with('error', 'No se pudo anular la compra: ' . $e->getMessage());
+        }
     }
 
     public function show($id)
@@ -98,6 +121,9 @@ class CompraController extends Controller
     {
         $idEmpresa = session('idEmpresa');
         $query = Compra::with('proveedor')
+            ->withCount(['lotes as lotes_activos_count' => function ($q) use ($idEmpresa) {
+                $q->where('id_empresa', $idEmpresa)->where('eliminado', 0);
+            }])
             ->where('id_empresa', $idEmpresa)
             ->orderBy('fecha_ingreso', 'desc')
             ->orderBy('id_compra', 'desc');
@@ -435,7 +461,22 @@ class CompraController extends Controller
         $familias    = Familia::where('id_empresa', session('idEmpresa'))->where('inactivo', 0)->orderBy('nombre')->get();
         $costos      = Costos::all();
 
-        return view('compras.edit', compact('compra', 'proveedores', 'familias', 'costos'));
+        $idEmpresa = session('idEmpresa');
+        $tieneLotes = Lote::where('id_compra', $compra->id_compra)
+            ->where('id_empresa', $idEmpresa)
+            ->where('eliminado', 0)
+            ->exists();
+        $tieneMovimientos = Schema::hasTable('movimientos_inventario')
+            && DB::table('movimientos_inventario')
+                ->where('id_compra', $compra->id_compra)
+                ->where('id_empresa', $idEmpresa)
+                ->exists();
+        $puedeAnular = (int) $compra->eliminado === 0
+            && !$tieneLotes
+            && !$tieneMovimientos
+            && (int) ($compra->nueva_compra ?? 1) === 1;
+
+        return view('compras.edit', compact('compra', 'proveedores', 'familias', 'costos', 'puedeAnular'));
     }
 
     public function update(Request $request, $id)
