@@ -12,8 +12,9 @@
     </div>
 
     @php
-        $idRol = auth()->check() ? auth()->user()->id_rol : null;
-        $esVendedor = ($idRol == 3);
+        $usuarioActual = auth()->check() ? auth()->user() : null;
+        $idRol = $usuarioActual ? $usuarioActual->id_rol : null;
+        $esVendedor = $usuarioActual ? $usuarioActual->esPerfilVendedor() : false;
         $esBodeguero = ($idRol == 2);
     @endphp
 

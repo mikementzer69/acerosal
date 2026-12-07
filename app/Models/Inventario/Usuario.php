@@ -48,13 +48,56 @@ class Usuario extends Authenticatable
         return $this->belongsTo(Empresa::class, 'id_empresa', 'id_empresa');
     }
     public function tieneRol($nombreRol)
-{
-    // Verificamos si existe la relación y comparamos con 'nombre' o 'name'
-    if (!$this->rol) {
-        return false;
+    {
+        // Verificamos si existe la relación y comparamos con 'nombre' o 'name'
+        if (!$this->rol) {
+            return false;
+        }
+
+        $rolActual = strtoupper($this->rol->name ?? $this->rol->nombre ?? '');
+        return $rolActual === strtoupper($nombreRol);
     }
 
-    $rolActual = strtoupper($this->rol->name ?? $this->rol->nombre ?? '');
-    return $rolActual === strtoupper($nombreRol);
-}
+    /**
+     * Devuelve el nombre del rol normalizado en mayúsculas.
+     */
+    public function nombreRolNormalizado(): string
+    {
+        return mb_strtoupper(trim((string) ($this->rol->name ?? $this->rol->nombre ?? '')), 'UTF-8');
+    }
+
+    /**
+     * Rol Vendedor Supervisor: mismo menú que Vendedor, pero puede consultar
+     * los reportes de Ventas Diarias (DTE) de todos los vendedores.
+     */
+    public function esVendedorSupervisor(): bool
+    {
+        $nombre = $this->nombreRolNormalizado();
+
+        return str_contains($nombre, 'VENDEDOR') && (
+            str_contains($nombre, 'SUPERVISOR')
+            || str_contains($nombre, 'REPORT')
+            || str_contains($nombre, 'JEFE')
+        );
+    }
+
+    /**
+     * Rol Vendedor estándar (id_rol = 3 o rol llamado VENDEDOR), restringido solo a sus propias ventas.
+     */
+    public function esVendedorRestringido(): bool
+    {
+        if ($this->esVendedorSupervisor()) {
+            return false;
+        }
+
+        return (int) $this->id_rol === 3 || $this->nombreRolNormalizado() === 'VENDEDOR';
+    }
+
+    /**
+     * Cualquier perfil de tipo Vendedor (estándar o supervisor) para restringir el menú lateral e inicio.
+     */
+    public function esPerfilVendedor(): bool
+    {
+        return $this->esVendedorRestringido() || $this->esVendedorSupervisor();
+    }
 }

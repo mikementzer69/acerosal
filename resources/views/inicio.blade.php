@@ -9,8 +9,10 @@
     <p class="dash-subtitle">Bienvenido al ERP Acerosal. Usa los accesos rápidos para trabajar más rápido.</p>
 
     @php
-        $idRol = auth()->check() ? auth()->user()->id_rol : null;
-        $esVendedor = ($idRol == 3);
+        $usuarioActual = auth()->check() ? auth()->user() : null;
+        $idRol = $usuarioActual ? $usuarioActual->id_rol : null;
+        $esVendedor = $usuarioActual ? $usuarioActual->esPerfilVendedor() : false;
+        $esVendedorSupervisor = $usuarioActual ? $usuarioActual->esVendedorSupervisor() : false;
         $esBodeguero = ($idRol == 2);
     @endphp
 
@@ -43,7 +45,7 @@
                 </div>
             </a>
         @elseif($esVendedor)
-            {{-- Accesos para Vendedor --}}
+            {{-- Accesos para Vendedor (estándar y supervisor) --}}
             <a href="{{ route('clientes.index') }}" class="dash-card">
                 <div class="dash-icon bg-blue"><i class="fa-solid fa-user-tie"></i></div>
                 <div class="dash-info">
@@ -59,6 +61,16 @@
                     <p>Cotizaciones y despachos</p>
                 </div>
             </a>
+
+            @if($esVendedorSupervisor)
+                <a href="{{ route('iva.reportes.ventas_diarias') }}" class="dash-card">
+                    <div class="dash-icon bg-purple"><i class="fa-solid fa-chart-column"></i></div>
+                    <div class="dash-info">
+                        <h3>Ventas Diarias (DTE)</h3>
+                        <p>Reportes de todos los vendedores</p>
+                    </div>
+                </a>
+            @endif
         @else
             {{-- Accesos Administrador / General --}}
             <a href="{{ route('compras.nueva') }}" class="dash-card">
@@ -122,6 +134,12 @@
             <a href="{{ route('inventario.despacho.index') }}" class="quick-btn">
                 <i class="fa-solid fa-truck-ramp-box"></i> Órdenes de Despacho
             </a>
+
+            @if($esVendedorSupervisor)
+                <a href="{{ route('iva.reportes.ventas_diarias') }}" class="quick-btn">
+                    <i class="fa-solid fa-receipt"></i> Ventas Diarias (DTE)
+                </a>
+            @endif
         @else
             <a href="{{ route('inventario.form') }}" class="quick-btn">
                 <i class="fa-solid fa-warehouse"></i> Inventario

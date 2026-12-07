@@ -43,7 +43,7 @@ class RolController extends Controller
     public function store(Request $request)
     {
         $request->validate([
-            'name' => 'required|string|max:100|unique:roles,name,NULL,id_roles',
+            'name' => 'required|string|max:100|unique:roles,name,NULL,id_rol',
             'guard_name' => 'nullable|string|max:255'
         ]);
 

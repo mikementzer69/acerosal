@@ -19,11 +19,12 @@ class ReporteVentasDiariasController extends Controller
     }
 
     /**
-     * Determina si el usuario autenticado tiene rol de Vendedor (id_rol = 3).
+     * Determina si el usuario autenticado es un Vendedor restringido a sus propias ventas
+     * (rol Vendedor estándar; excluye a Vendedor Supervisor, quien puede ver todos los vendedores).
      */
     private function esVendedor(): bool
     {
-        return auth()->check() && (int) auth()->user()->id_rol === 3;
+        return auth()->check() && auth()->user()->esVendedorRestringido();
     }
 
     /**
