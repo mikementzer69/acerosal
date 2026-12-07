@@ -19,6 +19,7 @@ use App\Models\Inventario\Producto;
 use App\Models\Inventario\Lote;
 use App\Models\Inventario\Pieza;
 use App\Models\Inventario\CompraBorrador;
+use App\Models\Inventario\InventarioBorrador;
 use App\Services\SimpleXlsxExporter;
 use Barryvdh\DomPDF\Facade\Pdf;
 
@@ -910,20 +911,65 @@ class CompraController extends Controller
             ];
         }
 
+        $idEmpresa = (int) ($compra->id_empresa ?: session('idEmpresa'));
+
+        // Obtener metros físicos ingresados: primero desde piezas reales (si ya ingresó a bodega),
+        // y si aún está pendiente, desde el último borrador de ingreso a inventario (inventario_borradores).
+        $metrosFisicosPorProducto = [];
+        $piezasIngresadas = DB::table('piezas as pz')
+            ->join('lotes as l', 'l.id_lote', '=', 'pz.id_lote')
+            ->where('l.id_compra', $compra->id_compra)
+            ->where('l.id_empresa', $idEmpresa)
+            ->where('l.eliminado', 0)
+            ->where('pz.eliminado', 0)
+            ->groupBy('pz.id_producto')
+            ->select('pz.id_producto', DB::raw('SUM(pz.cantidad_metros_inicial) as total_metros'))
+            ->get();
+
+        foreach ($piezasIngresadas as $pi) {
+            $metrosFisicosPorProducto[(int) $pi->id_producto] = (float) $pi->total_metros;
+        }
+
+        if (empty($metrosFisicosPorProducto) && Schema::hasTable('inventario_borradores')) {
+            $borradorInv = InventarioBorrador::where('id_compra', $compra->id_compra)
+                ->where('id_empresa', $idEmpresa)
+                ->orderByDesc('updated_at')
+                ->orderByDesc('id_borrador')
+                ->first();
+
+            if ($borradorInv && !empty($borradorInv->datos_json)) {
+                $decodedInv = json_decode((string) $borradorInv->datos_json, true);
+                if (!empty($decodedInv['piezasVisuales']) && is_array($decodedInv['piezasVisuales'])) {
+                    foreach ($decodedInv['piezasVisuales'] as $idProdKey => $grupos) {
+                        if (!is_array($grupos)) {
+                            continue;
+                        }
+                        $sumaMetros = 0.0;
+                        foreach ($grupos as $g) {
+                            $sumaMetros += (float) ($g['Cantidad'] ?? 0) * (float) ($g['MetrosUnitario'] ?? 0);
+                        }
+                        $metrosFisicosPorProducto[(int) $idProdKey] = $sumaMetros;
+                    }
+                }
+            }
+        }
+
         $productos = [];
         $totalCantidad = 0.0;
-        $totalMetrosMedida = 0.0;
+        $totalMetrosFisicos = 0.0;
         $totalDifMetros = 0.0;
         foreach ($compra->compraProductos as $p) {
+            $idProd = (int) $p->id_producto;
             $cant = (float) $p->cantidad;
             $pesoLb = (float) $p->peso_libra;
             $pesoLbMtsMedida = (float) ($p->producto->peso_lb_mts ?? 0);
-            $pesoLbMtsCompra = $cant > 0 ? ($pesoLb / $cant) : 0.0;
-            $metrosMedida = $pesoLbMtsMedida > 0 ? ($pesoLb / $pesoLbMtsMedida) : 0.0;
-            $difMetros = $pesoLbMtsMedida > 0 ? ($cant - $metrosMedida) : 0.0;
+            $tieneFisico = array_key_exists($idProd, $metrosFisicosPorProducto);
+            $metrosFisicos = $tieneFisico ? (float) $metrosFisicosPorProducto[$idProd] : 0.0;
+            $pesoLbMtsReal = $metrosFisicos > 0 ? ($pesoLb / $metrosFisicos) : 0.0;
+            $difMetros = $tieneFisico ? ($metrosFisicos - $cant) : 0.0;
 
             $totalCantidad += $cant;
-            $totalMetrosMedida += $metrosMedida;
+            $totalMetrosFisicos += $metrosFisicos;
             $totalDifMetros += $difMetros;
 
             $productos[] = [
@@ -938,8 +984,8 @@ class CompraController extends Controller
                 'importe_eur'        => (float) $p->importe_eu,
                 'importe_usd'        => (float) $p->importe_dolares,
                 'peso_lb_mts_medida' => $pesoLbMtsMedida,
-                'peso_lb_mts_compra' => $pesoLbMtsCompra,
-                'metros_medida'      => $metrosMedida,
+                'peso_lb_mts_real'   => $pesoLbMtsReal,
+                'metros_fisicos'     => $metrosFisicos,
                 'dif_metros'         => $difMetros,
             ];
         }
@@ -977,7 +1023,7 @@ class CompraController extends Controller
                 'cantidad'          => round($totalCantidad, 4),
                 'peso_kg'           => round($totalKg, 4),
                 'peso_lb'           => round($totalLb, 4),
-                'metros_medida'     => round($totalMetrosMedida, 4),
+                'metros_fisicos'    => round($totalMetrosFisicos, 4),
                 'dif_metros'        => round($totalDifMetros, 4),
                 'importe_eur'       => round($totalEur, 2),
                 'importe_usd'       => round($totalUsd, 2),
@@ -1036,7 +1082,7 @@ class CompraController extends Controller
         $totalEur = 0.0;
         $totalUsd = 0.0;
         $totalCantidad = 0.0;
-        $totalMetrosMedida = 0.0;
+        $totalMetrosFisicos = 0.0;
         $totalDifMetros = 0.0;
         $productos = [];
         $familiasTemp = [];
@@ -1058,17 +1104,12 @@ class CompraController extends Controller
                 $eur = (float) ($pr['importe_eur'] ?? 0);
                 $usd = (float) ($pr['importe_usd'] ?? 0);
                 $pesoLbMtsMedida = (float) ($prodObj->peso_lb_mts ?? 0);
-                $pesoLbMtsCompra = $cant > 0 ? ($lb / $cant) : 0.0;
-                $metrosMedida = $pesoLbMtsMedida > 0 ? ($lb / $pesoLbMtsMedida) : 0.0;
-                $difMetros = $pesoLbMtsMedida > 0 ? ($cant - $metrosMedida) : 0.0;
 
                 $fKg += $kg;
                 $fLb += $lb;
                 $fEur += $eur;
                 $fUsd += $usd;
                 $totalCantidad += $cant;
-                $totalMetrosMedida += $metrosMedida;
-                $totalDifMetros += $difMetros;
 
                 $productos[] = [
                     'familia'            => $nomFam,
@@ -1082,9 +1123,9 @@ class CompraController extends Controller
                     'importe_eur'        => $eur,
                     'importe_usd'        => $usd,
                     'peso_lb_mts_medida' => $pesoLbMtsMedida,
-                    'peso_lb_mts_compra' => $pesoLbMtsCompra,
-                    'metros_medida'      => $metrosMedida,
-                    'dif_metros'         => $difMetros,
+                    'peso_lb_mts_real'   => 0.0,
+                    'metros_fisicos'     => 0.0,
+                    'dif_metros'         => 0.0,
                 ];
             }
 
@@ -1134,7 +1175,7 @@ class CompraController extends Controller
                 'cantidad'          => round($totalCantidad, 4),
                 'peso_kg'           => round($totalKg, 4),
                 'peso_lb'           => round($totalLb, 4),
-                'metros_medida'     => round($totalMetrosMedida, 4),
+                'metros_fisicos'    => round($totalMetrosFisicos, 4),
                 'dif_metros'        => round($totalDifMetros, 4),
                 'importe_eur'       => round($totalEur, 2),
                 'importe_usd'       => round($totalUsd, 2),
@@ -1248,8 +1289,8 @@ class CompraController extends Controller
             ['v' => 'Importe EUR', 's' => SimpleXlsxExporter::STYLE_TH],
             ['v' => 'Importe USD', 's' => SimpleXlsxExporter::STYLE_TH],
             ['v' => 'Peso LB/m Medida', 's' => SimpleXlsxExporter::STYLE_TH],
-            ['v' => 'Peso LB/m Compra', 's' => SimpleXlsxExporter::STYLE_TH],
-            ['v' => 'Metros según Medida', 's' => SimpleXlsxExporter::STYLE_TH],
+            ['v' => 'Peso LB/m Real (Físico)', 's' => SimpleXlsxExporter::STYLE_TH],
+            ['v' => 'Metros Físicos', 's' => SimpleXlsxExporter::STYLE_TH],
             ['v' => 'Dif. Metros', 's' => SimpleXlsxExporter::STYLE_TH],
         ];
         foreach ($datos['productos'] as $p) {
@@ -1265,8 +1306,8 @@ class CompraController extends Controller
                 ['v' => round($p['importe_eur'], 2), 's' => SimpleXlsxExporter::STYLE_TD_CURRENCY, 't' => 'n'],
                 ['v' => round($p['importe_usd'], 2), 's' => SimpleXlsxExporter::STYLE_TD_CURRENCY, 't' => 'n'],
                 ['v' => round($p['peso_lb_mts_medida'] ?? 0, 4), 's' => SimpleXlsxExporter::STYLE_TD_DEC4, 't' => 'n'],
-                ['v' => round($p['peso_lb_mts_compra'] ?? 0, 4), 's' => SimpleXlsxExporter::STYLE_TD_DEC4, 't' => 'n'],
-                ['v' => round($p['metros_medida'] ?? 0, 4), 's' => SimpleXlsxExporter::STYLE_TD_DEC4, 't' => 'n'],
+                ['v' => round($p['peso_lb_mts_real'] ?? 0, 4), 's' => SimpleXlsxExporter::STYLE_TD_DEC4, 't' => 'n'],
+                ['v' => round($p['metros_fisicos'] ?? 0, 4), 's' => SimpleXlsxExporter::STYLE_TD_DEC4, 't' => 'n'],
                 ['v' => round($p['dif_metros'] ?? 0, 4), 's' => SimpleXlsxExporter::STYLE_TD_DEC4, 't' => 'n'],
             ];
         }
@@ -1284,12 +1325,12 @@ class CompraController extends Controller
             ['v' => $datos['totales']['importe_usd'], 's' => SimpleXlsxExporter::STYLE_TOTAL_CURR, 't' => 'n'],
             ['v' => '', 's' => SimpleXlsxExporter::STYLE_TOTAL_LABEL],
             ['v' => '', 's' => SimpleXlsxExporter::STYLE_TOTAL_LABEL],
-            ['v' => $datos['totales']['metros_medida'] ?? 0, 's' => SimpleXlsxExporter::STYLE_TOTAL_DEC4, 't' => 'n'],
+            ['v' => $datos['totales']['metros_fisicos'] ?? 0, 's' => SimpleXlsxExporter::STYLE_TOTAL_DEC4, 't' => 'n'],
             ['v' => $datos['totales']['dif_metros'] ?? 0, 's' => SimpleXlsxExporter::STYLE_TOTAL_DEC4, 't' => 'n'],
         ];
         $m2[] = "A{$totProdRow}:C{$totProdRow}";
 
-        $exporter->addSheet('Detalle Productos', [24, 14, 38, 13, 13, 13, 14, 14, 14, 14, 18, 18, 20, 14], $r2, $m2);
+        $exporter->addSheet('Detalle Productos', [24, 14, 38, 13, 13, 13, 14, 14, 14, 14, 18, 22, 16, 14], $r2, $m2);
 
         return response($exporter->generateBinary(), 200, [
             'Content-Type'        => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
