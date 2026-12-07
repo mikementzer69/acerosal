@@ -912,17 +912,24 @@ class CompraController extends Controller
 
         $productos = [];
         foreach ($compra->compraProductos as $p) {
+            $cant = (float) $p->cantidad;
+            $pesoLb = (float) $p->peso_libra;
+            $pesoLbMtsMedida = (float) ($p->producto->peso_lb_mts ?? 0);
+            $pesoLbMtsCompra = $cant > 0 ? ($pesoLb / $cant) : 0.0;
+
             $productos[] = [
-                'familia'       => $p->producto->familia->nombre ?? '-',
-                'codigo'        => $p->producto->codigo ?? '-',
-                'descripcion'   => $p->producto->descripcion ?? ('Producto #' . $p->id_producto),
-                'cantidad'      => (float) $p->cantidad,
-                'peso_kg'       => (float) $p->peso_kg,
-                'peso_lb'       => (float) $p->peso_libra,
-                'precio_kg_eur' => (float) $p->precio_kg_eu,
-                'precio_kg_usd' => (float) $p->precio_kg_usd,
-                'importe_eur'   => (float) $p->importe_eu,
-                'importe_usd'   => (float) $p->importe_dolares,
+                'familia'            => $p->producto->familia->nombre ?? '-',
+                'codigo'             => $p->producto->codigo ?? '-',
+                'descripcion'        => $p->producto->descripcion ?? ('Producto #' . $p->id_producto),
+                'cantidad'           => $cant,
+                'peso_kg'            => (float) $p->peso_kg,
+                'peso_lb'            => $pesoLb,
+                'precio_kg_eur'      => (float) $p->precio_kg_eu,
+                'precio_kg_usd'      => (float) $p->precio_kg_usd,
+                'importe_eur'        => (float) $p->importe_eu,
+                'importe_usd'        => (float) $p->importe_dolares,
+                'peso_lb_mts_medida' => $pesoLbMtsMedida,
+                'peso_lb_mts_compra' => $pesoLbMtsCompra,
             ];
         }
 
@@ -1028,10 +1035,13 @@ class CompraController extends Controller
             foreach (($fam['productos'] ?? []) as $pr) {
                 $idP = !empty($pr['id_producto']) ? (int) $pr['id_producto'] : 0;
                 $prodObj = $idP ? $prodsMap->get($idP) : null;
+                $cant = (float) ($pr['cantidad'] ?? 0);
                 $kg = (float) ($pr['peso_kg'] ?? 0);
                 $lb = (float) ($pr['peso_lb'] ?? 0);
                 $eur = (float) ($pr['importe_eur'] ?? 0);
                 $usd = (float) ($pr['importe_usd'] ?? 0);
+                $pesoLbMtsMedida = (float) ($prodObj->peso_lb_mts ?? 0);
+                $pesoLbMtsCompra = $cant > 0 ? ($lb / $cant) : 0.0;
 
                 $fKg += $kg;
                 $fLb += $lb;
@@ -1039,16 +1049,18 @@ class CompraController extends Controller
                 $fUsd += $usd;
 
                 $productos[] = [
-                    'familia'       => $nomFam,
-                    'codigo'        => $prodObj->codigo ?? '-',
-                    'descripcion'   => $prodObj->descripcion ?? ($idP ? "Producto #{$idP}" : 'Producto sin seleccionar'),
-                    'cantidad'      => (float) ($pr['cantidad'] ?? 0),
-                    'peso_kg'       => $kg,
-                    'peso_lb'       => $lb,
-                    'precio_kg_eur' => (float) ($pr['precio_kg_eur'] ?? 0),
-                    'precio_kg_usd' => (float) ($pr['precio_kg_usd'] ?? 0),
-                    'importe_eur'   => $eur,
-                    'importe_usd'   => $usd,
+                    'familia'            => $nomFam,
+                    'codigo'             => $prodObj->codigo ?? '-',
+                    'descripcion'        => $prodObj->descripcion ?? ($idP ? "Producto #{$idP}" : 'Producto sin seleccionar'),
+                    'cantidad'           => $cant,
+                    'peso_kg'            => $kg,
+                    'peso_lb'            => $lb,
+                    'precio_kg_eur'      => (float) ($pr['precio_kg_eur'] ?? 0),
+                    'precio_kg_usd'      => (float) ($pr['precio_kg_usd'] ?? 0),
+                    'importe_eur'        => $eur,
+                    'importe_usd'        => $usd,
+                    'peso_lb_mts_medida' => $pesoLbMtsMedida,
+                    'peso_lb_mts_compra' => $pesoLbMtsCompra,
                 ];
             }
 
@@ -1193,7 +1205,7 @@ class CompraController extends Controller
 
         // HOJA 2: DETALLE DE PRODUCTOS
         $r2 = [];
-        $m2 = ['A1:J1', 'A2:J2'];
+        $m2 = ['A1:L1', 'A2:L2'];
         $r2[] = [['v' => $datos['empresa_nombre'], 's' => SimpleXlsxExporter::STYLE_TITLE]];
         $r2[] = [['v' => "Detalle de Productos — {$etiquetaEstado} ({$datos['numero_factura']})", 's' => SimpleXlsxExporter::STYLE_SUBTITLE]];
         $r2[] = [];
@@ -1208,19 +1220,23 @@ class CompraController extends Controller
             ['v' => 'Precio KG (USD)', 's' => SimpleXlsxExporter::STYLE_TH],
             ['v' => 'Importe EUR', 's' => SimpleXlsxExporter::STYLE_TH],
             ['v' => 'Importe USD', 's' => SimpleXlsxExporter::STYLE_TH],
+            ['v' => 'Valor LB/m Medida', 's' => SimpleXlsxExporter::STYLE_TH],
+            ['v' => 'Valor LB/m Compra', 's' => SimpleXlsxExporter::STYLE_TH],
         ];
         foreach ($datos['productos'] as $p) {
             $r2[] = [
                 ['v' => $p['familia'], 's' => SimpleXlsxExporter::STYLE_TD_LEFT],
                 ['v' => $p['codigo'], 's' => SimpleXlsxExporter::STYLE_TD_CENTER],
                 ['v' => $p['descripcion'], 's' => SimpleXlsxExporter::STYLE_TD_LEFT],
-                ['v' => round($p['cantidad'], 2), 's' => SimpleXlsxExporter::STYLE_TD_CURRENCY, 't' => 'n'],
-                ['v' => round($p['peso_kg'], 4), 's' => SimpleXlsxExporter::STYLE_TD_CURRENCY, 't' => 'n'],
-                ['v' => round($p['peso_lb'], 4), 's' => SimpleXlsxExporter::STYLE_TD_CURRENCY, 't' => 'n'],
+                ['v' => round($p['cantidad'], 4), 's' => SimpleXlsxExporter::STYLE_TD_DEC4, 't' => 'n'],
+                ['v' => round($p['peso_kg'], 4), 's' => SimpleXlsxExporter::STYLE_TD_DEC4, 't' => 'n'],
+                ['v' => round($p['peso_lb'], 4), 's' => SimpleXlsxExporter::STYLE_TD_DEC4, 't' => 'n'],
                 ['v' => round($p['precio_kg_eur'], 4), 's' => SimpleXlsxExporter::STYLE_TD_CURRENCY, 't' => 'n'],
                 ['v' => round($p['precio_kg_usd'], 4), 's' => SimpleXlsxExporter::STYLE_TD_CURRENCY, 't' => 'n'],
                 ['v' => round($p['importe_eur'], 2), 's' => SimpleXlsxExporter::STYLE_TD_CURRENCY, 't' => 'n'],
                 ['v' => round($p['importe_usd'], 2), 's' => SimpleXlsxExporter::STYLE_TD_CURRENCY, 't' => 'n'],
+                ['v' => round($p['peso_lb_mts_medida'] ?? 0, 4), 's' => SimpleXlsxExporter::STYLE_TD_DEC4, 't' => 'n'],
+                ['v' => round($p['peso_lb_mts_compra'] ?? 0, 4), 's' => SimpleXlsxExporter::STYLE_TD_DEC4, 't' => 'n'],
             ];
         }
         $totProdRow = count($r2) + 1;
@@ -1235,10 +1251,12 @@ class CompraController extends Controller
             ['v' => '', 's' => SimpleXlsxExporter::STYLE_TOTAL_LABEL],
             ['v' => $datos['totales']['importe_eur'], 's' => SimpleXlsxExporter::STYLE_TOTAL_CURR, 't' => 'n'],
             ['v' => $datos['totales']['importe_usd'], 's' => SimpleXlsxExporter::STYLE_TOTAL_CURR, 't' => 'n'],
+            ['v' => '', 's' => SimpleXlsxExporter::STYLE_TOTAL_LABEL],
+            ['v' => '', 's' => SimpleXlsxExporter::STYLE_TOTAL_LABEL],
         ];
         $m2[] = "A{$totProdRow}:D{$totProdRow}";
 
-        $exporter->addSheet('Detalle Productos', [24, 14, 38, 12, 13, 13, 14, 14, 14, 14], $r2, $m2);
+        $exporter->addSheet('Detalle Productos', [24, 14, 38, 12, 13, 13, 14, 14, 14, 14, 18, 18], $r2, $m2);
 
         return response($exporter->generateBinary(), 200, [
             'Content-Type'        => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',

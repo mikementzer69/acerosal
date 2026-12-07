@@ -25,6 +25,7 @@ class SimpleXlsxExporter
     public const STYLE_TOTAL_INT    = 11;
     public const STYLE_TOTAL_PCT    = 12;
     public const STYLE_SECTION_HDR  = 13;
+    public const STYLE_TD_DEC4      = 14;
 
     /** @var array<int, array{name:string, cols:array<int,float>, rows:array<int,array>, merges:array<int,string>}> */
     protected array $sheets = [];
@@ -158,10 +159,11 @@ class SimpleXlsxExporter
     {
         return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             . '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
-            . '<numFmts count="3">'
+            . '<numFmts count="4">'
             . '<numFmt numFmtId="164" formatCode="$#,##0.00;($#,##0.00);&quot;-&quot;"/>'
             . '<numFmt numFmtId="165" formatCode="#,##0"/>'
             . '<numFmt numFmtId="166" formatCode="0.00%"/>'
+            . '<numFmt numFmtId="167" formatCode="#,##0.0000"/>'
             . '</numFmts>'
             . '<fonts count="6">'
             . '<font><sz val="10"/><color rgb="FF0F172A"/><name val="Arial"/></font>'
@@ -200,7 +202,7 @@ class SimpleXlsxExporter
             . '</border>'
             . '</borders>'
             . '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
-            . '<cellXfs count="14">'
+            . '<cellXfs count="15">'
             . '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
             . '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>'
             . '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>'
@@ -215,6 +217,7 @@ class SimpleXlsxExporter
             . '<xf numFmtId="165" fontId="5" fillId="3" borderId="3" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>'
             . '<xf numFmtId="166" fontId="5" fillId="3" borderId="3" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>'
             . '<xf numFmtId="0" fontId="3" fillId="4" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>'
+            . '<xf numFmtId="167" fontId="4" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>'
             . '</cellXfs>'
             . '</styleSheet>';
     }
