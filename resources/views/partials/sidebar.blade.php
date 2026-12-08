@@ -182,6 +182,14 @@
                                 <i class="fa-solid fa-receipt"></i> Ventas Diarias (DTE)
                             </a>
                         </li>
+                        @if(auth()->check() && in_array((int)auth()->user()->id_rol, [1, 4], true))
+                        <li>
+                            <a href="{{ route('iva.reportes.libro_ventas') }}"
+                               style="{{ request()->routeIs('iva.reportes.libro_ventas*') ? 'background: #2563eb; color: #fff; font-weight: 700;' : '' }}">
+                                <i class="fa-solid fa-book-bookmark"></i> Libro de Ventas (MH)
+                            </a>
+                        </li>
+                        @endif
                     </ul>
                 </li>
 

@@ -5,6 +5,7 @@ use App\Http\Controllers\ClienteController;
 use App\Http\Controllers\Iva\CorrelativoDteController;
 use App\Http\Controllers\Iva\EmisorDteController;
 use App\Http\Controllers\Iva\ReporteVentasDiariasController;
+use App\Http\Controllers\Iva\LibroVentasController;
 use App\Http\Controllers\Inventario\OrdenDespachoController;
 use App\Http\Controllers\Inventario\InventarioInicialController;
 use App\Http\Controllers\Inventario\EtiquetaPiezaController;
@@ -450,6 +451,20 @@ Route::prefix('iva/reportes')->name('iva.reportes.')->group(function () {
         ->name('ventas_diarias.pdf');
     Route::get('/ventas-diarias/excel', [ReporteVentasDiariasController::class, 'exportExcel'])
         ->name('ventas_diarias.excel');
+});
+
+// Libros de Ventas (Normativa Ministerio de Hacienda - F07 DTE) — Exclusivo Admin
+Route::middleware(['auth.custom', 'admin'])->prefix('iva/reportes')->name('iva.reportes.')->group(function () {
+    Route::get('/libro-ventas', [LibroVentasController::class, 'index'])
+        ->name('libro_ventas');
+    Route::get('/libro-ventas/pdf', [LibroVentasController::class, 'exportPdf'])
+        ->name('libro_ventas.pdf');
+    Route::get('/libro-ventas/excel', [LibroVentasController::class, 'exportExcel'])
+        ->name('libro_ventas.excel');
+    Route::get('/libro-ventas/csv-anexo1', [LibroVentasController::class, 'exportCsvAnexo1'])
+        ->name('libro_ventas.csv_anexo1');
+    Route::get('/libro-ventas/csv-anexo2', [LibroVentasController::class, 'exportCsvAnexo2'])
+        ->name('libro_ventas.csv_anexo2');
 });
 
 Route::prefix('iva/correlativos')->name('iva.correlativos.')->group(function () {
