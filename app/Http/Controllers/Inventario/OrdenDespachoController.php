@@ -482,8 +482,10 @@ public function productosPorFamilia($id_familia)
         $piezas = DB::table('piezas')
             ->where('id_lote', $id_lote)
             ->where('id_empresa', session('idEmpresa'))
+            ->where('eliminado', 0)
             ->where('cantidad_metros_actual', '>', 0.01)
-            ->orderBy('codigo')
+            ->orderBy('cantidad_metros_actual', 'asc')
+            ->orderBy('codigo', 'asc')
             ->get();
 
         $piezasFiltradas = [];
