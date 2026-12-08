@@ -24,29 +24,39 @@ class InventarioAjusteController extends Controller
     {
         $request->validate([
             'id_lote'  => 'required|integer',
-            'cantidad' => 'required|numeric|min:0.01',
+            'cantidad' => 'required|numeric|min:0.0001',
             'motivo'   => 'required|string|max:255'
         ]);
 
         DB::beginTransaction();
         try {
+            $idEmpresa = session('idEmpresa');
+
             // 1. Obtener datos del Lote y Producto filtrados por empresa
             $lote = DB::table('lotes')
                 ->where('id_lote', $request->id_lote)
-                ->where('id_empresa', session('idEmpresa'))
+                ->where('id_empresa', $idEmpresa)
                 ->first();
+
+            if (!$lote) {
+                throw new \Exception("El lote seleccionado no existe.");
+            }
 
             $producto = DB::table('productos')
                 ->where('id_producto', $lote->id_producto)
-                ->where('id_empresa', session('idEmpresa'))
+                ->where('id_empresa', $idEmpresa)
                 ->first();
+
+            if (!$producto) {
+                throw new \Exception("El producto asociado al lote no existe.");
+            }
 
             $precioUnitario = $producto->precio_unitario_bodega ?? 0;
 
             // 2. Generar identidad automática (Filtrado por empresa)
             $conteoPiezas = DB::table('piezas')
                 ->where('id_lote', $lote->id_lote)
-                ->where('id_empresa', session('idEmpresa'))
+                ->where('id_empresa', $idEmpresa)
                 ->count();
 
             $nuevoCorrelativo = str_pad($conteoPiezas + 1, 3, "0", STR_PAD_LEFT);
@@ -54,7 +64,10 @@ class InventarioAjusteController extends Controller
 
             // 3. Cálculo de peso con precisión
             $factorPeso = floatval($producto->peso_lb_mts ?? 0);
-            $metrosReingreso = floatval($request->cantidad);
+            if ($factorPeso <= 0 && !empty($lote->relacion_cantidad_peso)) {
+                $factorPeso = floatval($lote->relacion_cantidad_peso);
+            }
+            $metrosReingreso = round(floatval($request->cantidad), 4);
             $pesoReingreso = round($metrosReingreso * $factorPeso, 4);
 
             // 4. Crear la nueva pieza (Lleva el id_empresa)
@@ -70,21 +83,21 @@ class InventarioAjusteController extends Controller
                 'peso_libras_recortados'    => 0,
                 'cantidad_comprometida'     => 0,
                 'estado'                    => 'ACTIVA',
-                'id_empresa'                => session('idEmpresa'),
+                'id_empresa'                => $idEmpresa,
                 'eliminado'                 => 0,
                 'finalizado'                => 0,
                 'created_at'                => now(),
                 'updated_at'                => now()
             ]);
 
-            // 5. Actualizar totales en cascada
+            // 5. Actualizar totales en cascada (metros, libras y conteo de piezas)
             $this->actualizarTotales($lote->id_lote, $lote->id_producto);
 
             // 6. REGISTRO EN EL KARDEX (Protegido por empresa)
             DB::table('movimientos_inventario')->insert([
                 'id_pieza'                => $idNuevaPieza,
                 'id_producto'             => $lote->id_producto,
-                'id_empresa'              => session('idEmpresa'),
+                'id_empresa'              => $idEmpresa,
                 'tipo'                    => 'reingreso_por_corte',
                 'cantidad'                => $metrosReingreso,
                 'cantidad_total_retirada' => $metrosReingreso,
@@ -97,7 +110,9 @@ class InventarioAjusteController extends Controller
                 'fecha'                   => now(),
                 'comentario'              => "Reingreso de retal: " . $request->motivo,
                 'origen'                  => 'LOCALIZADOR_REINGRESO',
-                'id_usuario'              => session('idUsuario')
+                'id_usuario'              => session('idUsuario'),
+                'eliminado'               => 0,
+                'created_at'              => now()
             ]);
 
             DB::commit();
@@ -113,37 +128,45 @@ class InventarioAjusteController extends Controller
     }
 
     /**
-     * Función auxiliar para no repetir código de sumas (Protegida por empresa)
+     * Función auxiliar para recalcular totales en cascada en lotes y productos
+     * (metros, libras y conteo real de piezas activas).
      */
     private function actualizarTotales($id_lote, $id_producto) {
-        // Sumar Lote (Solo piezas de esta empresa)
+        $idEmpresa = session('idEmpresa');
+
+        // Sumar Lote (Solo piezas no eliminadas de esta empresa)
         $totL = DB::table('piezas')
-                ->where('id_lote', $id_lote)
-                ->where('id_empresa', session('idEmpresa'))
-                ->where('eliminado', 0)
-                ->selectRaw('SUM(cantidad_metros_actual) as mts, SUM(peso_libras_actual) as lbs')->first();
+            ->where('id_lote', $id_lote)
+            ->where('id_empresa', $idEmpresa)
+            ->where('eliminado', 0)
+            ->selectRaw('COALESCE(SUM(cantidad_metros_actual), 0) as mts, COALESCE(SUM(peso_libras_actual), 0) as lbs, COUNT(CASE WHEN cantidad_metros_actual > 0.0001 THEN 1 END) as pz')
+            ->first();
 
         DB::table('lotes')
             ->where('id_lote', $id_lote)
-            ->where('id_empresa', session('idEmpresa'))
+            ->where('id_empresa', $idEmpresa)
             ->update([
-                'cantidad_total_metros' => $totL->mts ?? 0,
-                'peso_total_libras'     => max(0, $totL->lbs ?? 0)
+                'cantidad_total_metros' => round((float) ($totL->mts ?? 0), 4),
+                'peso_total_libras'     => max(0, round((float) ($totL->lbs ?? 0), 4)),
+                'total_piezas'          => (int) ($totL->pz ?? 0),
+                'updated_at'            => now(),
             ]);
 
-        // Sumar Producto (Solo lotes de esta empresa)
+        // Sumar Producto (Solo lotes no eliminados de esta empresa)
         $totP = DB::table('lotes')
-                ->where('id_producto', $id_producto)
-                ->where('id_empresa', session('idEmpresa'))
-                ->where('eliminado', 0)
-                ->selectRaw('SUM(cantidad_total_metros) as mts, SUM(peso_total_libras) as lbs')->first();
+            ->where('id_producto', $id_producto)
+            ->where('id_empresa', $idEmpresa)
+            ->where('eliminado', 0)
+            ->selectRaw('COALESCE(SUM(cantidad_total_metros), 0) as mts, COALESCE(SUM(peso_total_libras), 0) as lbs, COALESCE(SUM(total_piezas), 0) as pz')
+            ->first();
 
         DB::table('productos')
             ->where('id_producto', $id_producto)
-            ->where('id_empresa', session('idEmpresa'))
+            ->where('id_empresa', $idEmpresa)
             ->update([
-                'stock_metros'      => $totP->mts ?? 0,
-                'peso_total_libras' => max(0, $totP->lbs ?? 0)
+                'stock_metros'      => round((float) ($totP->mts ?? 0), 4),
+                'peso_total_libras' => max(0, round((float) ($totP->lbs ?? 0), 4)),
+                'stock_actual'      => (int) ($totP->pz ?? 0),
             ]);
     }
 
@@ -191,10 +214,10 @@ class InventarioAjusteController extends Controller
 
     public function index()
     {
-       $productos = DB::table('productos')
+        $productos = DB::table('productos')
             ->where('id_empresa', session('idEmpresa'))
             ->where('eliminado', 0)
-            ->select('id_producto', 'codigo', 'descripcion', 'milimetros', 'pulgadas')
+            ->select('id_producto', 'codigo', 'descripcion', 'milimetros', 'pulgadas', 'peso_lb_mts')
             ->get();
 
         return view('inventario.ajustes.ajuste_individual', compact('productos'));
@@ -202,17 +225,38 @@ class InventarioAjusteController extends Controller
 
     public function buscarPieza(Request $request)
     {
-        $pieza = DB::table('piezas')
-            ->join('productos', 'piezas.id_producto', '=', 'productos.id_producto')
-            ->where('piezas.id_pieza', $request->id_pieza)
-            ->where('piezas.id_empresa', session('idEmpresa'))
-            ->where('productos.id_empresa', session('idEmpresa'))
-            ->select(
-                'piezas.*',
-                'productos.descripcion as nombre_producto',
-                'productos.peso_lb_mts'
-            )
-            ->first();
+        $idEmpresa = session('idEmpresa');
+        $query = DB::table('piezas')
+            ->join('productos', function ($join) {
+                $join->on('piezas.id_producto', '=', 'productos.id_producto')
+                     ->on('piezas.id_empresa', '=', 'productos.id_empresa');
+            })
+            ->leftJoin('lotes', function ($join) {
+                $join->on('piezas.id_lote', '=', 'lotes.id_lote')
+                     ->on('piezas.id_empresa', '=', 'lotes.id_empresa');
+            })
+            ->where('piezas.id_empresa', $idEmpresa)
+            ->where('piezas.eliminado', 0);
+
+        if ($request->filled('id_pieza')) {
+            $query->where('piezas.id_pieza', (int) $request->id_pieza);
+        } elseif ($request->filled('codigo')) {
+            $query->where('piezas.codigo', trim((string) $request->codigo));
+        } else {
+            return response()->json(['status' => 'error', 'message' => 'Debe indicar una pieza o código a buscar.']);
+        }
+
+        $pieza = $query->select(
+            'piezas.*',
+            'productos.descripcion as nombre_producto',
+            'productos.peso_lb_mts',
+            'lotes.codigo as codigo_lote',
+            'lotes.relacion_cantidad_peso'
+        )->first();
+
+        if (!$pieza) {
+            return response()->json(['status' => 'error', 'message' => 'No se encontró ninguna pieza activa con ese identificador o código.']);
+        }
 
         return response()->json(['status' => 'success', 'data' => $pieza]);
     }
@@ -223,99 +267,91 @@ class InventarioAjusteController extends Controller
             return $this->storeReingreso($request);
         }
 
+        if ($request->tipo_ajuste === 'REAJUSTE_MEDIDA') {
+            return $this->storeReajusteMedida($request);
+        }
+
+        if ($request->tipo_ajuste === 'ELIMINAR_PIEZA') {
+            return $this->storeEliminarPieza($request);
+        }
+
         $request->validate([
             'id_pieza'    => 'required|integer',
             'tipo_ajuste' => 'required|in:SUMA,RESTA',
-            'cantidad'    => 'required|numeric|min:0.01',
+            'cantidad'    => 'required|numeric|min:0.0001',
             'motivo'      => 'required|string|max:255'
         ]);
 
         DB::beginTransaction();
         try {
+            $idEmpresa = session('idEmpresa');
+
             $pieza = DB::table('piezas')
                 ->where('id_pieza', $request->id_pieza)
-                ->where('id_empresa', session('idEmpresa'))
+                ->where('id_empresa', $idEmpresa)
+                ->where('eliminado', 0)
                 ->lockForUpdate()->first();
 
-            if (!$pieza) throw new \Exception("La pieza no existe.");
+            if (!$pieza) throw new \Exception("La pieza no existe o fue eliminada.");
 
             $lote = DB::table('lotes')
                 ->where('id_lote', $pieza->id_lote)
-                ->where('id_empresa', session('idEmpresa'))
+                ->where('id_empresa', $idEmpresa)
                 ->first();
 
             $producto = DB::table('productos')
                 ->where('id_producto', $pieza->id_producto)
-                ->where('id_empresa', session('idEmpresa'))
+                ->where('id_empresa', $idEmpresa)
                 ->first();
 
             $precioUnitario = $producto->precio_unitario_bodega ?? 0;
 
-            // Recarga de lote por lógica Acerosal (Mantengo tus dos llamadas al lote)
-            $lote = DB::table('lotes')
-                ->where('id_lote', $pieza->id_lote)
-                ->where('id_empresa', session('idEmpresa'))
-                ->first();
-
             $factorPeso = floatval($producto->peso_lb_mts ?? 0);
-            $metrosAjuste = floatval($request->cantidad);
+            if ($factorPeso <= 0 && !empty($lote->relacion_cantidad_peso)) {
+                $factorPeso = floatval($lote->relacion_cantidad_peso);
+            }
+            $metrosAjuste = round(floatval($request->cantidad), 4);
             $pesoAjuste = round($metrosAjuste * $factorPeso, 4);
 
+            $finalizado = (int) ($pieza->finalizado ?? 0);
+            $estadoPieza = $pieza->estado ?? 'ACTIVA';
+
             if ($request->tipo_ajuste == 'RESTA') {
-                if ($pieza->cantidad_metros_actual < $metrosAjuste) {
+                if (round((float) $pieza->cantidad_metros_actual, 4) < $metrosAjuste) {
                     throw new \Exception("No hay suficiente metraje en la pieza para restar.");
                 }
-                $nuevoMetraje = $pieza->cantidad_metros_actual - $metrosAjuste;
-                $nuevoPeso = $pieza->peso_libras_actual - $pesoAjuste;
+                $nuevoMetraje = round((float) $pieza->cantidad_metros_actual - $metrosAjuste, 4);
+                $nuevoPeso = max(0, round((float) $pieza->peso_libras_actual - $pesoAjuste, 4));
+                if ($nuevoMetraje <= 0.0001) {
+                    $nuevoMetraje = 0;
+                    $nuevoPeso = 0;
+                    $finalizado = 1;
+                }
             } else {
-                $nuevoMetraje = $pieza->cantidad_metros_actual + $metrosAjuste;
-                $nuevoPeso = $pieza->peso_libras_actual + $pesoAjuste;
+                $nuevoMetraje = round((float) $pieza->cantidad_metros_actual + $metrosAjuste, 4);
+                $nuevoPeso = round((float) $pieza->peso_libras_actual + $pesoAjuste, 4);
+                $finalizado = 0;
+                $estadoPieza = 'ACTIVA';
             }
 
             // ACTUALIZACIÓN EN CASCADA CON FILTRO DE EMPRESA
             DB::table('piezas')
                 ->where('id_pieza', $request->id_pieza)
-                ->where('id_empresa', session('idEmpresa'))
+                ->where('id_empresa', $idEmpresa)
                 ->update([
                     'cantidad_metros_actual' => $nuevoMetraje,
                     'peso_libras_actual'     => max(0, $nuevoPeso),
+                    'finalizado'             => $finalizado,
+                    'estado'                 => $estadoPieza,
                     'updated_at'             => now()
                 ]);
 
-            $totalesLote = DB::table('piezas')
-                ->where('id_lote', $pieza->id_lote)
-                ->where('id_empresa', session('idEmpresa'))
-                ->where('eliminado', 0)
-                ->selectRaw('SUM(cantidad_metros_actual) as mts, SUM(peso_libras_actual) as lbs')
-                ->first();
-
-            DB::table('lotes')
-                ->where('id_lote', $pieza->id_lote)
-                ->where('id_empresa', session('idEmpresa'))
-                ->update([
-                    'cantidad_total_metros' => $totalesLote->mts ?? 0,
-                    'peso_total_libras'     => max(0, $totalesLote->lbs ?? 0)
-                ]);
-
-            $totalesProducto = DB::table('lotes')
-                ->where('id_producto', $pieza->id_producto)
-                ->where('id_empresa', session('idEmpresa'))
-                ->where('eliminado', 0)
-                ->selectRaw('SUM(cantidad_total_metros) as mts, SUM(peso_total_libras) as lbs')
-                ->first();
-
-            DB::table('productos')
-                ->where('id_producto', $pieza->id_producto)
-                ->where('id_empresa', session('idEmpresa'))
-                ->update([
-                    'stock_metros'      => $totalesProducto->mts ?? 0,
-                    'peso_total_libras' => max(0, $totalesProducto->lbs ?? 0)
-                ]);
+            $this->actualizarTotales($pieza->id_lote, $pieza->id_producto);
 
             DB::table('movimientos_inventario')->insert([
                 'id_pieza'                => $pieza->id_pieza,
                 'id_producto'             => $pieza->id_producto,
-                'id_empresa'              => session('idEmpresa'),
+                'id_empresa'              => $idEmpresa,
                 'tipo'                    => ($request->tipo_ajuste == 'RESTA') ? 'ajuste_salida' : 'ajuste_entrada',
                 'cantidad'                => $metrosAjuste,
                 'cantidad_solicitada'     => $metrosAjuste,
@@ -328,12 +364,257 @@ class InventarioAjusteController extends Controller
                 'fecha'                   => now(),
                 'comentario'              => "Ajuste individual: " . $request->motivo,
                 'origen'                  => 'AJUSTE_MANUAL',
-                'id_usuario'              => session('idUsuario')
+                'id_usuario'              => session('idUsuario'),
+                'eliminado'               => 0,
+                'created_at'              => now()
             ]);
 
             DB::commit();
             return response()->json(['status' => 'success', 'message' => 'Longitud, Peso y Kardex sincronizados correctamente.']);
 
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return response()->json(['status' => 'error', 'message' => $e->getMessage()]);
+        }
+    }
+
+    /**
+     * Reajuste de medida real de una pieza ya ingresada (ej. digitada como 0.5m cuando era 0.6m).
+     * Corrige la pieza existente sin crear una pieza nueva, ajusta lote/producto y registra la diferencia en Kardex.
+     */
+    public function storeReajusteMedida(Request $request)
+    {
+        $request->validate([
+            'id_pieza' => 'required|integer',
+            'cantidad' => 'required|numeric|min:0.0001',
+            'motivo'   => 'required|string|max:255'
+        ]);
+
+        DB::beginTransaction();
+        try {
+            $idEmpresa = session('idEmpresa');
+
+            $pieza = DB::table('piezas')
+                ->where('id_pieza', $request->id_pieza)
+                ->where('id_empresa', $idEmpresa)
+                ->where('eliminado', 0)
+                ->lockForUpdate()
+                ->first();
+
+            if (!$pieza) {
+                throw new \Exception("La pieza seleccionada no existe o ya fue eliminada.");
+            }
+
+            $lote = DB::table('lotes')
+                ->where('id_lote', $pieza->id_lote)
+                ->where('id_empresa', $idEmpresa)
+                ->first();
+
+            $producto = DB::table('productos')
+                ->where('id_producto', $pieza->id_producto)
+                ->where('id_empresa', $idEmpresa)
+                ->first();
+
+            $precioUnitario = $producto->precio_unitario_bodega ?? 0;
+
+            $metrosAntes = round((float) $pieza->cantidad_metros_actual, 4);
+            $pesoAntes = round((float) $pieza->peso_libras_actual, 4);
+            $nuevaMedida = round((float) $request->cantidad, 4);
+            $deltaMetros = round($nuevaMedida - $metrosAntes, 4);
+
+            if (abs($deltaMetros) < 0.0001) {
+                throw new \Exception("La nueva medida ({$nuevaMedida} m) es igual al metraje actual de la pieza. No hay diferencia que reajustar.");
+            }
+
+            $factorPeso = floatval($producto->peso_lb_mts ?? 0);
+            if ($factorPeso <= 0 && !empty($lote->relacion_cantidad_peso)) {
+                $factorPeso = floatval($lote->relacion_cantidad_peso);
+            }
+
+            $esEntrada = $deltaMetros > 0;
+            $absDeltaMetros = abs($deltaMetros);
+            $pesoDiferencia = round($absDeltaMetros * $factorPeso, 4);
+
+            $nuevoPesoActual = $esEntrada
+                ? round($pesoAntes + $pesoDiferencia, 4)
+                : max(0, round($pesoAntes - $pesoDiferencia, 4));
+
+            // Ajustar también la medida/peso inicial de la pieza por el mismo delta para reflejar la corrección de ingreso
+            $nuevoMetrosInicial = max($nuevaMedida, round((float) $pieza->cantidad_metros_inicial + $deltaMetros, 4));
+            $nuevoPesoInicial = max($nuevoPesoActual, round((float) $pieza->peso_libras_inicial + ($esEntrada ? $pesoDiferencia : -$pesoDiferencia), 4));
+
+            DB::table('piezas')
+                ->where('id_pieza', $pieza->id_pieza)
+                ->where('id_empresa', $idEmpresa)
+                ->update([
+                    'cantidad_metros_inicial' => $nuevoMetrosInicial,
+                    'peso_libras_inicial'     => $nuevoPesoInicial,
+                    'cantidad_metros_actual'  => $nuevaMedida,
+                    'peso_libras_actual'      => $nuevoPesoActual,
+                    'finalizado'              => 0,
+                    'estado'                  => 'ACTIVA',
+                    'updated_at'              => now()
+                ]);
+
+            $this->actualizarTotales($pieza->id_lote, $pieza->id_producto);
+
+            $signo = $esEntrada ? '+' : '-';
+            $comentario = sprintf(
+                'Reajuste medida %s (%.4fm -> %.4fm, dif: %s%.4fm): %s',
+                $pieza->codigo,
+                $metrosAntes,
+                $nuevaMedida,
+                $signo,
+                $absDeltaMetros,
+                $request->motivo
+            );
+
+            DB::table('movimientos_inventario')->insert([
+                'id_pieza'                => $pieza->id_pieza,
+                'id_producto'             => $pieza->id_producto,
+                'id_empresa'              => $idEmpresa,
+                'tipo'                    => $esEntrada ? 'ajuste_entrada' : 'ajuste_salida',
+                'cantidad'                => $absDeltaMetros,
+                'cantidad_solicitada'     => $absDeltaMetros,
+                'cantidad_total_retirada' => $absDeltaMetros,
+                'peso'                    => $pesoDiferencia,
+                'peso_neto_libras'        => $pesoDiferencia,
+                'precio_unitario_bodega'  => $precioUnitario,
+                'saldo_metros'            => $nuevaMedida,
+                'saldo_libras'            => $nuevoPesoActual,
+                'fecha'                   => now(),
+                'comentario'              => mb_substr($comentario, 0, 255, 'UTF-8'),
+                'origen'                  => 'REAJUSTE_MEDIDA',
+                'id_usuario'              => session('idUsuario'),
+                'eliminado'               => 0,
+                'created_at'              => now()
+            ]);
+
+            DB::commit();
+            return response()->json([
+                'status'  => 'success',
+                'message' => sprintf(
+                    'Pieza %s reajustada de %.4f m a %.4f m (dif: %s%.4f m / %s%.4f lb). Lote, producto y Kardex actualizados.',
+                    $pieza->codigo,
+                    $metrosAntes,
+                    $nuevaMedida,
+                    $signo,
+                    $absDeltaMetros,
+                    $signo,
+                    $pesoDiferencia
+                )
+            ]);
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return response()->json(['status' => 'error', 'message' => $e->getMessage()]);
+        }
+    }
+
+    /**
+     * Elimina (borrado lógico) una pieza completa y descuenta sus metros, libras y conteo de piezas
+     * en lote, producto y Kardex.
+     */
+    public function storeEliminarPieza(Request $request)
+    {
+        $request->validate([
+            'id_pieza' => 'required|integer',
+            'motivo'   => 'required|string|max:255'
+        ]);
+
+        DB::beginTransaction();
+        try {
+            $idEmpresa = session('idEmpresa');
+
+            $pieza = DB::table('piezas')
+                ->where('id_pieza', $request->id_pieza)
+                ->where('id_empresa', $idEmpresa)
+                ->where('eliminado', 0)
+                ->lockForUpdate()
+                ->first();
+
+            if (!$pieza) {
+                throw new \Exception("La pieza seleccionada no existe o ya fue eliminada.");
+            }
+
+            // Proteger integridad si la pieza ya tiene despachos o cotizaciones activas
+            $enOrdenActiva = DB::table('ordenes_despacho_detalle as d')
+                ->join('ordenes_despacho as o', 'o.id_orden_despacho', '=', 'd.id_orden_despacho')
+                ->where('d.id_pieza', $pieza->id_pieza)
+                ->where('d.id_empresa', $idEmpresa)
+                ->where('o.estado', '!=', 'ANULADA')
+                ->exists();
+
+            if ($enOrdenActiva) {
+                throw new \Exception("No se puede eliminar la pieza {$pieza->codigo} porque está vinculada a una Orden de Despacho o Cotización activa.");
+            }
+
+            $producto = DB::table('productos')
+                ->where('id_producto', $pieza->id_producto)
+                ->where('id_empresa', $idEmpresa)
+                ->first();
+
+            $precioUnitario = $producto->precio_unitario_bodega ?? 0;
+            $metrosEliminar = round((float) $pieza->cantidad_metros_actual, 4);
+            $pesoEliminar = round((float) $pieza->peso_libras_actual, 4);
+
+            // 1. Marcar pieza eliminada y saldos en 0
+            DB::table('piezas')
+                ->where('id_pieza', $pieza->id_pieza)
+                ->where('id_empresa', $idEmpresa)
+                ->update([
+                    'cantidad_metros_actual' => 0,
+                    'peso_libras_actual'     => 0,
+                    'estado'                 => 'ELIMINADA',
+                    'finalizado'             => 1,
+                    'eliminado'              => 1,
+                    'updated_at'             => now()
+                ]);
+
+            // 2. Recalcular lote y producto (descuenta metros, libras y 1 pieza en total_piezas / stock_actual)
+            $this->actualizarTotales($pieza->id_lote, $pieza->id_producto);
+
+            // 3. Registrar salida en Kardex para mantener conciliación con Cierre Diario y Reportes
+            if ($metrosEliminar > 0 || $pesoEliminar > 0) {
+                $comentario = sprintf(
+                    'Eliminación pieza completa %s (-%.4fm / -%.4flb): %s',
+                    $pieza->codigo,
+                    $metrosEliminar,
+                    $pesoEliminar,
+                    $request->motivo
+                );
+
+                DB::table('movimientos_inventario')->insert([
+                    'id_pieza'                => $pieza->id_pieza,
+                    'id_producto'             => $pieza->id_producto,
+                    'id_empresa'              => $idEmpresa,
+                    'tipo'                    => 'ajuste_salida',
+                    'cantidad'                => $metrosEliminar,
+                    'cantidad_solicitada'     => $metrosEliminar,
+                    'cantidad_total_retirada' => $metrosEliminar,
+                    'peso'                    => $pesoEliminar,
+                    'peso_neto_libras'        => $pesoEliminar,
+                    'precio_unitario_bodega'  => $precioUnitario,
+                    'saldo_metros'            => 0,
+                    'saldo_libras'            => 0,
+                    'fecha'                   => now(),
+                    'comentario'              => mb_substr($comentario, 0, 255, 'UTF-8'),
+                    'origen'                  => 'ELIMINACION_PIEZA',
+                    'id_usuario'              => session('idUsuario'),
+                    'eliminado'               => 0,
+                    'created_at'              => now()
+                ]);
+            }
+
+            DB::commit();
+            return response()->json([
+                'status'  => 'success',
+                'message' => sprintf(
+                    'Pieza %s eliminada correctamente. Se descontaron %.4f m y %.4f lb del lote, producto y Kardex.',
+                    $pieza->codigo,
+                    $metrosEliminar,
+                    $pesoEliminar
+                )
+            ]);
         } catch (\Exception $e) {
             DB::rollBack();
             return response()->json(['status' => 'error', 'message' => $e->getMessage()]);

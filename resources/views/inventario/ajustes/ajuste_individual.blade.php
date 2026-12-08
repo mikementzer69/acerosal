@@ -119,14 +119,20 @@
   {{-- CARD DE AJUSTE RECONFIGURADO --}}
 
 <div id="cardDetalle" class="card-detalle-pieza" style="display:none; background: #27354a; border: 1px solid #3b4b61; border-radius: 12px; padding: 30px; margin-top: 25px; box-shadow: 0 10px 25px rgba(0,0,0,0.3);">
-    <div style="border-bottom: 2px solid #3b4b61; padding-bottom: 15px; margin-bottom: 25px; display: flex; justify-content: space-between; align-items: center;">
+    <div style="border-bottom: 2px solid #3b4b61; padding-bottom: 15px; margin-bottom: 25px; display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap;">
         <div>
             <h4 id="txtProducto" style="color: #60a5fa; margin: 0; font-weight: bold; font-size: 1.4rem;">---</h4>
             <small id="txtCodigo" style="color: #94a3b8; font-size: 0.9rem;">Pieza: ---</small>
         </div>
-        <div style="background: #1e3a8a; padding: 10px 20px; border-radius: 10px; border: 1px solid #3b82f6; text-align: center;">
-            <span style="display: block; font-size: 0.75rem; color: #bfdbfe; text-transform: uppercase; letter-spacing: 1px;">Stock Actual</span>
-            <strong style="font-size: 1.5rem; color: #fff;"><span id="valStockActual">0.00</span> <small>mts</small></strong>
+        <div style="display: flex; gap: 12px;">
+            <div style="background: #1e3a8a; padding: 10px 20px; border-radius: 10px; border: 1px solid #3b82f6; text-align: center;">
+                <span style="display: block; font-size: 0.75rem; color: #bfdbfe; text-transform: uppercase; letter-spacing: 1px;">Stock Actual</span>
+                <strong style="font-size: 1.4rem; color: #fff;"><span id="valStockActual">0.0000</span> <small>mts</small></strong>
+            </div>
+            <div style="background: #1e293b; padding: 10px 20px; border-radius: 10px; border: 1px solid #475569; text-align: center;">
+                <span style="display: block; font-size: 0.75rem; color: #cbd5e1; text-transform: uppercase; letter-spacing: 1px;">Peso Actual</span>
+                <strong style="font-size: 1.4rem; color: #e2e8f0;"><span id="valPesoActual">0.0000</span> <small>lbs</small></strong>
+            </div>
         </div>
     </div>
 
@@ -135,44 +141,52 @@
     <input type="hidden" name="id_pieza" id="id_pieza_hidden">
     <input type="hidden" name="id_lote" id="id_lote_hidden">
     <input type="hidden" id="factor_peso_hidden" value="0">
+    <input type="hidden" id="stock_actual_exacto_hidden" value="0">
+    <input type="hidden" id="peso_actual_exacto_hidden" value="0">
+    <input type="hidden" id="codigo_pieza_hidden" value="">
 
-    <div style="display: grid; grid-template-columns: 1fr 220px; gap: 40px; margin-bottom: 25px;">
+    <div id="bannerModoAjuste" style="display:none; padding: 12px 16px; border-radius: 8px; margin-bottom: 20px; font-size: 0.9rem; line-height: 1.45;"></div>
+
+    <div style="display: grid; grid-template-columns: 1fr 240px; gap: 40px; margin-bottom: 25px;">
         <div>
             <label style="color: #94a3b8; font-weight: 600; margin-bottom: 8px; display: block;">Tipo de Ajuste</label>
-            <select name="tipo_ajuste" class="input-dark" style="height: 50px;">
-                <option value="RESTA">DISMINUIR</option>
-                <option value="SUMA">AUMENTAR</option>
-                <option value="REINGRESO" style="color: #fbbf24; font-weight: bold;">REINGRESO (Sobrante de corte / Devolución)</option>
+            <select name="tipo_ajuste" id="tipo_ajuste" class="input-dark" style="height: 50px;" onchange="actualizarModoAjuste()">
+                <option value="RESTA">DISMINUIR (Restar metros)</option>
+                <option value="SUMA">AUMENTAR (Sumar metros)</option>
+                <option value="REINGRESO" style="color: #fbbf24; font-weight: bold;">REINGRESO (Crear pieza nueva / Sobrante de corte)</option>
+                <option value="REAJUSTE_MEDIDA" style="color: #38bdf8; font-weight: bold;">REAJUSTE DE MEDIDA (Corregir tamaño real de la pieza)</option>
+                <option value="ELIMINAR_PIEZA" style="color: #f87171; font-weight: bold;">ELIMINAR PIEZA COMPLETA (Borrar pieza y descontar stock)</option>
             </select>
 
             <div style="margin-top: 25px;">
                 <label style="color: #94a3b8; font-weight: 600; margin-bottom: 8px; display: block;">Motivo del Ajuste</label>
-                <textarea name="motivo" class="input-dark"
+                <textarea name="motivo" id="txtMotivo" class="input-dark"
                           style="height: 125px; resize: none;"
-                          required placeholder="Describa el motivo..."></textarea>
+                          required placeholder="Describa el motivo (mínimo 10 caracteres)..."></textarea>
             </div>
         </div>
 
         <div style="display: flex; flex-direction: column; gap: 20px;">
             <div>
-                <label style="color: #fbbf24; font-weight: 600; margin-bottom: 8px; display: block;">Metros a ajustar</label>
-                <input type="number" name="cantidad" id="in_metros" step="0.01" class="input-dark"
+                <label id="lblMetrosAjuste" style="color: #fbbf24; font-weight: 600; margin-bottom: 8px; display: block;">Metros a ajustar</label>
+                <input type="number" name="cantidad" id="in_metros" step="0.0001" min="0.0001" class="input-dark"
                        style="text-align: right; font-weight: bold; font-size: 1.2rem; border-color: #fbbf24 !important;"
-                       placeholder="0.00" required oninput="calcularPesoAutomatico()">
+                       placeholder="0.0000" required oninput="calcularPesoAutomatico()">
+                <div id="resumenDiferencia" style="display:none; margin-top: 8px; font-size: 0.85rem; padding: 8px 10px; border-radius: 6px; background: #1e293b; border: 1px solid #38bdf8; color: #e0f2fe;"></div>
             </div>
 
             <div style="background: #1e3a8a33; padding: 15px; border-radius: 10px; border: 1px dashed #3b82f6;">
-                <label style="color: #60a5fa; font-weight: 600; margin-bottom: 8px; display: block; font-size: 0.85rem;">Peso Proyectado (lbs)</label>
-                <input type="number" id="in_peso_ajuste" class="input-dark"
+                <label id="lblPesoAjuste" style="color: #60a5fa; font-weight: 600; margin-bottom: 8px; display: block; font-size: 0.85rem;">Peso Proyectado (lbs)</label>
+                <input type="text" id="in_peso_ajuste" class="input-dark"
                        style="background: #1a2533; border: none !important; text-align: right; font-weight: bold; font-size: 1.2rem; padding: 0 !important; height: auto !important;"
-                       readonly value="0.00">
+                       readonly value="0.0000">
             </div>
         </div>
     </div>
 
-    <div style="border-top: 1px solid #3b4b61; pt-4; margin-top: 20px; padding-top: 25px; text-align: center;">
+    <div style="border-top: 1px solid #3b4b61; margin-top: 20px; padding-top: 25px; text-align: center;">
         <button type="submit" id="btnGuardarAjuste" class="btn-ajuste-pro"
-                style="width: 100%; max-width: 400px; padding: 15px; background: #059669; border-radius: 10px; font-size: 1.1rem;">
+                style="width: 100%; max-width: 420px; padding: 15px; background: #059669; border-radius: 10px; font-size: 1.1rem; color: #fff; border: none; cursor: pointer; font-weight: 700;">
             <i class="fa-solid fa-shield-check"></i> GUARDAR AJUSTE DE STOCK
         </button>
     </div>
@@ -180,53 +194,154 @@
 </div>
 </div>
 
-{{-- SCRIPTS SIN DUPLICADOS --}}
+{{-- SCRIPTS CONSOLIDADOS SIN DUPLICADOS --}}
 <script>
 
-    // Función para capturar el factor cuando se selecciona la pieza
 function llenarCardAjuste(p) {
     document.getElementById('cardDetalle').style.display = 'block';
-    document.getElementById('id_lote_hidden').value = p.id_lote;
-    // Capturamos el 5.2 del JSON
-    const factorRecibido = p.peso_lb_mts ? parseFloat(p.peso_lb_mts) : 0;
+    document.getElementById('id_lote_hidden').value = p.id_lote || '';
+    document.getElementById('id_pieza_hidden').value = p.id_pieza || '';
+    document.getElementById('codigo_pieza_hidden').value = p.codigo || '';
 
-    // Intentamos guardar en el puente
-    const campoOculto = document.getElementById('factor_peso_hidden');
-
-    if (campoOculto) {
-        campoOculto.value = factorRecibido;
-        console.log("ÉXITO: Factor " + factorRecibido + " cargado correctamente.");
-    } else {
-        // Si sale esta alerta, es que falta el <input hidden> de arriba
-        alert("ERROR CRÍTICO: No se encontró el elemento 'factor_peso_hidden' en el HTML.");
+    let factorRecibido = p.peso_lb_mts ? parseFloat(p.peso_lb_mts) : 0;
+    if (factorRecibido <= 0 && p.relacion_cantidad_peso) {
+        factorRecibido = parseFloat(p.relacion_cantidad_peso) || 0;
     }
+    document.getElementById('factor_peso_hidden').value = factorRecibido;
+
+    const stockActual = parseFloat(p.cantidad_metros_actual) || 0;
+    const pesoActual = parseFloat(p.peso_libras_actual) || 0;
+    document.getElementById('stock_actual_exacto_hidden').value = stockActual;
+    document.getElementById('peso_actual_exacto_hidden').value = pesoActual;
 
     // Datos visuales
-    document.getElementById('txtProducto').innerText = p.nombre_producto;
-    document.getElementById('valStockActual').innerText = parseFloat(p.cantidad_metros_actual).toFixed(2);
-    document.getElementById('id_pieza_hidden').value = p.id_pieza;
+    document.getElementById('txtProducto').innerText = p.nombre_producto || 'Producto';
+    const loteTxt = p.codigo_lote ? ` | Lote: ${p.codigo_lote}` : '';
+    document.getElementById('txtCodigo').innerText = `Pieza: ${p.codigo || '---'}${loteTxt} | Factor: ${factorRecibido.toFixed(4)} lb/m`;
+    document.getElementById('valStockActual').innerText = stockActual.toFixed(4);
+    document.getElementById('valPesoActual').innerText = pesoActual.toFixed(4);
 
-    // Limpieza de inputs
-    document.getElementById('in_metros').value = "";
-    document.getElementById('in_peso_ajuste').value = "0.00";
+    // Si estaba en REINGRESO al cambiar a pieza existente, volvemos a RESTA por defecto
+    const selTipo = document.getElementById('tipo_ajuste');
+    if (selTipo.value === 'REINGRESO') {
+        selTipo.value = 'RESTA';
+    }
+
+    document.getElementById('in_metros').value = '';
+    document.getElementById('in_peso_ajuste').value = '0.0000';
+    actualizarModoAjuste();
+}
+
+function actualizarModoAjuste() {
+    const modo = document.getElementById('tipo_ajuste').value;
+    const inMetros = document.getElementById('in_metros');
+    const lblMetros = document.getElementById('lblMetrosAjuste');
+    const lblPeso = document.getElementById('lblPesoAjuste');
+    const banner = document.getElementById('bannerModoAjuste');
+    const btn = document.getElementById('btnGuardarAjuste');
+    const resumenDif = document.getElementById('resumenDiferencia');
+    const stockActual = parseFloat(document.getElementById('stock_actual_exacto_hidden').value) || 0;
+    const pesoActual = parseFloat(document.getElementById('peso_actual_exacto_hidden').value) || 0;
+    const codigoPieza = document.getElementById('codigo_pieza_hidden').value || 'seleccionada';
+
+    const veniaDeEliminar = inMetros.readOnly;
+    inMetros.readOnly = false;
+    inMetros.required = true;
+    inMetros.setAttribute('min', '0.0001');
+    inMetros.style.opacity = '1';
+    if (veniaDeEliminar && modo !== 'ELIMINAR_PIEZA') {
+        inMetros.value = '';
+    }
+    resumenDif.style.display = 'none';
+    banner.style.display = 'none';
+
+    if (modo === 'REAJUSTE_MEDIDA') {
+        lblMetros.innerText = 'Nueva medida real (mts)';
+        lblPeso.innerText = 'Diferencia de Peso (lbs)';
+        banner.style.display = 'block';
+        banner.style.background = '#0c4a6e';
+        banner.style.border = '1px solid #38bdf8';
+        banner.style.color = '#e0f2fe';
+        banner.innerHTML = `<i class="fa-solid fa-ruler-horizontal"></i> <strong>Reajuste de Medida:</strong> Ingresa la <strong>medida real final</strong> de la pieza <strong>${codigoPieza}</strong> (ej. si dice 0.5000 m y debe ser 0.6000 m, escribe <strong>0.6</strong>). No crea pieza nueva; actualiza la pieza, el lote, el producto y registra la diferencia exacta en Kardex.`;
+        btn.style.background = '#0284c7';
+        btn.innerHTML = '<i class="fa-solid fa-ruler-combined"></i> GUARDAR REAJUSTE DE MEDIDA';
+    } else if (modo === 'ELIMINAR_PIEZA') {
+        lblMetros.innerText = 'Metros a descontar (Pieza completa)';
+        lblPeso.innerText = 'Peso a descontar (lbs)';
+        inMetros.value = stockActual.toFixed(4);
+        inMetros.readOnly = true;
+        inMetros.required = false;
+        inMetros.removeAttribute('min');
+        inMetros.style.opacity = '0.8';
+        banner.style.display = 'block';
+        banner.style.background = '#7f1d1d';
+        banner.style.border = '1px solid #f87171';
+        banner.style.color = '#fee2e2';
+        banner.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i> <strong>Eliminar Pieza Completa:</strong> Se eliminará la pieza <strong>${codigoPieza}</strong> y se descontarán <strong>${stockActual.toFixed(4)} m</strong>, <strong>${pesoActual.toFixed(4)} lb</strong> y <strong>1 pieza</strong> del lote, producto y Kardex.`;
+        btn.style.background = '#dc2626';
+        btn.innerHTML = '<i class="fa-solid fa-trash-can"></i> ELIMINAR PIEZA COMPLETA';
+    } else if (modo === 'REINGRESO') {
+        lblMetros.innerText = 'Metros de la nueva pieza';
+        lblPeso.innerText = 'Peso Nueva Pieza (lbs)';
+        banner.style.display = 'block';
+        banner.style.background = '#78350f';
+        banner.style.border = '1px solid #fbbf24';
+        banner.style.color = '#fef3c7';
+        banner.innerHTML = `<i class="fa-solid fa-plus-circle"></i> <strong>Reingreso:</strong> Se creará una <strong>pieza nueva</strong> dentro del lote seleccionado y se sumarán sus metros, libras y conteo de piezas.`;
+        btn.style.background = '#d97706';
+        btn.innerHTML = '<i class="fa-solid fa-plus"></i> REGISTRAR NUEVA PIEZA';
+    } else {
+        lblMetros.innerText = 'Metros a ajustar';
+        lblPeso.innerText = 'Peso Proyectado (lbs)';
+        btn.style.background = '#059669';
+        btn.innerHTML = '<i class="fa-solid fa-shield-check"></i> GUARDAR AJUSTE DE STOCK';
+    }
+
+    calcularPesoAutomatico();
 }
 
 function calcularPesoAutomatico() {
+    const modo = document.getElementById('tipo_ajuste').value;
     const metros = parseFloat(document.getElementById('in_metros').value) || 0;
     const factor = parseFloat(document.getElementById('factor_peso_hidden').value) || 0;
+    const stockActual = parseFloat(document.getElementById('stock_actual_exacto_hidden').value) || 0;
+    const pesoActual = parseFloat(document.getElementById('peso_actual_exacto_hidden').value) || 0;
+    const resumenDif = document.getElementById('resumenDiferencia');
+
+    if (modo === 'ELIMINAR_PIEZA') {
+        document.getElementById('in_peso_ajuste').value = (-pesoActual).toFixed(4);
+        resumenDif.style.display = 'none';
+        return;
+    }
+
+    if (modo === 'REAJUSTE_MEDIDA') {
+        if (metros > 0) {
+            const difMetros = metros - stockActual;
+            const difPeso = difMetros * factor;
+            const signo = difMetros >= 0 ? '+' : '';
+            document.getElementById('in_peso_ajuste').value = `${signo}${difPeso.toFixed(4)}`;
+            resumenDif.style.display = 'block';
+            resumenDif.innerHTML = `Actual: <strong>${stockActual.toFixed(4)} m</strong> &rarr; Nueva: <strong>${metros.toFixed(4)} m</strong><br>Diferencia: <strong>${signo}${difMetros.toFixed(4)} m</strong> (${signo}${difPeso.toFixed(4)} lb)`;
+        } else {
+            document.getElementById('in_peso_ajuste').value = '0.0000';
+            resumenDif.style.display = 'none';
+        }
+        return;
+    }
 
     const resultado = metros * factor;
-
-    // Mostramos el cálculo en el Radar para confirmar
-    console.log("Radar de cuenta: " + metros + " mts x " + factor + " factor = " + resultado);
-
-    document.getElementById('in_peso_ajuste').value = resultado.toFixed(2);
+    document.getElementById('in_peso_ajuste').value = resultado.toFixed(4);
+    resumenDif.style.display = 'none';
 }
 
 function cargarLotes(idProducto) {
     if(!idProducto) return;
     const selLote = document.getElementById('selectLote');
+    const selPieza = document.getElementById('selectPieza');
     selLote.disabled = true;
+    selPieza.disabled = true;
+    selPieza.innerHTML = '<option value="">-- Seleccione Lote --</option>';
+    document.getElementById('cardDetalle').style.display = 'none';
     selLote.innerHTML = '<option>Cargando...</option>';
 
     fetch(`/inventario/ajustes/lotes/${idProducto}`)
@@ -241,7 +356,6 @@ function cargarLotes(idProducto) {
 function cargarPiezas(idLote) {
     if(!idLote) return;
 
-    // Guardamos el lote en el input oculto por si acaso
     document.getElementById('id_lote_hidden').value = idLote;
 
     const selPieza = document.getElementById('selectPieza');
@@ -252,12 +366,10 @@ function cargarPiezas(idLote) {
         .then(data => {
             selPieza.innerHTML = '<option value="">-- Seleccione Pieza --</option>';
 
-            // 1. Cargamos las piezas que ya están en bodega
             data.forEach(p => {
-                selPieza.innerHTML += `<option value="${p.id_pieza}">${p.codigo} [${p.cantidad_metros_actual} mts]</option>`;
+                selPieza.innerHTML += `<option value="${p.id_pieza}">${p.codigo} [${parseFloat(p.cantidad_metros_actual).toFixed(4)} mts]</option>`;
             });
 
-            // 2. AGREGAMOS LA OPCIÓN MÁGICA
             selPieza.innerHTML += `<option value="NUEVA" style="background: #1e3a8a; color: #fbbf24; font-weight: bold;">[+] REGISTRAR COMO PIEZA NUEVA</option>`;
 
             selPieza.disabled = false;
@@ -266,135 +378,115 @@ function cargarPiezas(idLote) {
 
 function obtenerDetallePieza(idPieza) {
     const card = document.getElementById('cardDetalle');
-    const tipoAjuste = document.getElementsByName('tipo_ajuste')[0];
+    const tipoAjuste = document.getElementById('tipo_ajuste');
 
-    // Si el usuario elige la opción de crear nueva...
     if (idPieza === 'NUEVA') {
         card.style.display = 'block';
-        tipoAjuste.value = 'REINGRESO'; // Cambiamos el modo automáticamente
+        tipoAjuste.value = 'REINGRESO';
 
-        document.getElementById('id_pieza_hidden').value = ""; // No hay pieza vieja
-        document.getElementById('txtCodigo').innerText = "GENERANDO NUEVA IDENTIDAD...";
-        document.getElementById('valStockActual').innerText = "0.00";
+        const prodOpt = document.querySelector('#selectProducto option:checked');
+        const factorProd = prodOpt ? (parseFloat(prodOpt.dataset.factor) || 0) : 0;
 
-        // El factor de peso lo sacamos del selector de producto que ya tiene el data-factor
-        const factorProd = document.querySelector('#selectProducto option:checked').dataset.factor;
+        document.getElementById('id_pieza_hidden').value = '';
+        document.getElementById('codigo_pieza_hidden').value = '';
+        document.getElementById('stock_actual_exacto_hidden').value = '0';
+        document.getElementById('peso_actual_exacto_hidden').value = '0';
+        document.getElementById('txtProducto').innerText = prodOpt ? prodOpt.text.trim() : 'Producto';
+        document.getElementById('txtCodigo').innerText = `GENERANDO NUEVA PIEZA... | Factor: ${factorProd.toFixed(4)} lb/m`;
+        document.getElementById('valStockActual').innerText = '0.0000';
+        document.getElementById('valPesoActual').innerText = '0.0000';
         document.getElementById('factor_peso_hidden').value = factorProd;
+        document.getElementById('in_metros').value = '';
 
-        // Enfocamos los metros para que el usuario escriba de una vez
+        actualizarModoAjuste();
         document.getElementById('in_metros').focus();
         return;
     }
 
-    // Si es una pieza normal, sigue con tu lógica de siempre...
-    if(!idPieza) return card.style.display = 'none';
-    fetch("{{ route('inventario.ajuste.buscar') }}?id_pieza=" + idPieza)
+    if(!idPieza) {
+        card.style.display = 'none';
+        return;
+    }
+    fetch("{{ route('inventario.ajuste.buscar') }}?id_pieza=" + encodeURIComponent(idPieza))
         .then(res => res.json())
         .then(res => res.status === 'success' ? llenarCardAjuste(res.data) : alert(res.message));
 }
+
 function buscarPieza() {
-    const codigo = document.getElementById('codigoBusqueda').value;
+    const codigo = document.getElementById('codigoBusqueda').value.trim();
     if(!codigo) return;
-    fetch("{{ route('inventario.ajuste.buscar') }}?codigo=" + codigo)
+    fetch("{{ route('inventario.ajuste.buscar') }}?codigo=" + encodeURIComponent(codigo))
         .then(res => res.json())
         .then(res => res.status === 'success' ? llenarCardAjuste(res.data) : alert(res.message));
-}
-
-
-function convertirDimension(origen) {
-    const mm = document.getElementById('in_mm');
-    const pulg = document.getElementById('in_pulg');
-    if (origen === 'mm') pulg.value = mm.value ? (parseFloat(mm.value) / 25.4).toFixed(4) : '';
-    else mm.value = pulg.value ? (parseFloat(pulg.value) * 25.4).toFixed(2) : '';
 }
 
 document.getElementById('formAjusteActual').addEventListener('submit', function(e) {
     e.preventDefault();
 
-    // 1. CAPTURA DE DATOS PARA VALIDACIÓN
     const btn = document.getElementById('btnGuardarAjuste');
-    const tipoAjuste = document.getElementsByName('tipo_ajuste')[0].value;
+    const tipoAjuste = document.getElementById('tipo_ajuste').value;
+    const idPieza = document.getElementById('id_pieza_hidden').value;
+    const idLote = document.getElementById('id_lote_hidden').value;
     const metrosIngresados = parseFloat(document.getElementById('in_metros').value) || 0;
-    const stockActual = parseFloat(document.getElementById('valStockActual').innerText) || 0;
-    const motivo = document.getElementsByName('motivo')[0].value.trim();
+    const stockActual = parseFloat(document.getElementById('stock_actual_exacto_hidden').value) || 0;
+    const pesoActual = parseFloat(document.getElementById('peso_actual_exacto_hidden').value) || 0;
+    const codigoPieza = document.getElementById('codigo_pieza_hidden').value || '';
+    const motivo = document.getElementById('txtMotivo').value.trim();
 
-    // 2. VALIDACIÓN: Cantidad mayor a cero
-    if (metrosIngresados <= 0) {
-        alert('⚠️ Por favor, ingresa una cantidad de metros válida mayor a 0.00');
-        return;
+    if (tipoAjuste === 'REINGRESO') {
+        if (!idLote) {
+            alert('⚠️ Debe seleccionar un lote para registrar la nueva pieza.');
+            return;
+        }
+        if (metrosIngresados <= 0) {
+            alert('⚠️ Ingrese una cantidad de metros válida mayor a 0.');
+            return;
+        }
+    } else {
+        if (!idPieza) {
+            alert('⚠️ Debe seleccionar una pieza existente para este tipo de ajuste.');
+            return;
+        }
     }
 
-    // 3. VALIDACIÓN: No permitir saldos negativos (El Blindaje)
-    if (tipoAjuste === 'RESTA' && metrosIngresados > stockActual) {
-        alert('❌ ERROR DE STOCK: No puedes restar ' + metrosIngresados + ' mts porque solo hay ' + stockActual + ' mts disponibles en esta pieza.');
-        return;
+    if (tipoAjuste === 'SUMA' || tipoAjuste === 'RESTA') {
+        if (metrosIngresados <= 0) {
+            alert('⚠️ Por favor, ingresa una cantidad de metros válida mayor a 0.');
+            return;
+        }
+        if (tipoAjuste === 'RESTA' && metrosIngresados > (stockActual + 0.00001)) {
+            alert('❌ ERROR DE STOCK: No puedes restar ' + metrosIngresados.toFixed(4) + ' mts porque solo hay ' + stockActual.toFixed(4) + ' mts disponibles en esta pieza.');
+            return;
+        }
     }
 
-    // 4. VALIDACIÓN: Motivo obligatorio y descriptivo
+    if (tipoAjuste === 'REAJUSTE_MEDIDA') {
+        if (metrosIngresados <= 0) {
+            alert('⚠️ Ingrese la nueva medida real de la pieza (mayor a 0).');
+            return;
+        }
+        if (Math.abs(metrosIngresados - stockActual) < 0.0001) {
+            alert('⚠️ La nueva medida es igual al metraje actual de la pieza (' + stockActual.toFixed(4) + ' m).');
+            return;
+        }
+    }
+
     if (motivo.length < 10) {
         alert('📝 El motivo del ajuste es muy corto. Por favor, describe mejor por qué estás realizando este cambio (mínimo 10 caracteres).');
         return;
     }
 
-    // 5. SI TODO ESTÁ BIEN, PROCEDEMOS AL ENVÍO
-    btn.disabled = true;
-    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> BLINDANDO DATOS...';
-
-    fetch("{{ route('inventario.ajuste.store') }}", {
-        method: 'POST',
-        body: new FormData(this),
-        headers: { 'X-Requested-With': 'XMLHttpRequest' }
-    })
-    .then(res => res.json())
-    .then(data => {
-        if(data.status === 'success') {
-            alert('✅ ¡Éxito! ' + data.message);
-            location.reload();
-        } else {
-            alert('❌ Error del Servidor: ' + data.message);
-            btn.disabled = false;
-            btn.innerHTML = '<i class="fa-solid fa-shield-check"></i> GUARDAR AJUSTE DE STOCK';
-        }
-    })
-    .catch(error => {
-        console.error('Error:', error);
-        alert('❌ Error de conexión. Intenta de nuevo.');
-        btn.disabled = false;
-        btn.innerHTML = '<i class="fa-solid fa-shield-check"></i> GUARDAR AJUSTE DE STOCK';
-    });
-});
-
-// A. Controla la interfaz cuando eliges "REINGRESO"
-function gestionarModoReingreso() {
-    const modo = document.getElementById('tipo_ajuste').value;
-    const selPieza = document.getElementById('selectPieza');
-    const factorProd = document.querySelector('#selectProducto option:checked').dataset.factor;
-
-    if (modo === 'REINGRESO') {
-        selPieza.disabled = true;
-        document.getElementById('cardDetalle').style.display = 'block';
-        document.getElementById('txtCodigo').innerText = "MODO: Registro de Pieza Nueva (Retal)";
-        document.getElementById('id_pieza_hidden').value = ""; // No hay ID de pieza
-        document.getElementById('factor_peso_hidden').value = factorProd; // Usamos el del producto
-        document.getElementsByName('motivo')[0].value = "Reingreso por sobrante de corte / devolución.";
-    } else {
-        selPieza.disabled = false;
+    if (tipoAjuste === 'ELIMINAR_PIEZA') {
+        const ok = confirm(`¿Está seguro de ELIMINAR por completo la pieza ${codigoPieza}?\n\nSe descontarán ${stockActual.toFixed(4)} m y ${pesoActual.toFixed(4)} lb del lote, del producto y se registrará la salida en Kardex.`);
+        if (!ok) return;
     }
-}
 
-// B. Sustituye tu evento 'submit' actual por este (Lógica de Doble Ruta)
-document.getElementById('formAjusteActual').addEventListener('submit', function(e) {
-    e.preventDefault();
-    const tipo = document.getElementById('tipo_ajuste').value;
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> PROCESANDO...';
 
-    // Si es REINGRESO, usamos la nueva ruta; si no, la de siempre
-    const url = (tipo === 'REINGRESO')
+    const url = (tipoAjuste === 'REINGRESO')
         ? "{{ route('inventario.reingreso.store') }}"
         : "{{ route('inventario.ajuste.store') }}";
-
-    const btn = document.getElementById('btnGuardarAjuste');
-    btn.disabled = true;
-    btn.innerHTML = 'PROCESANDO...';
 
     fetch(url, {
         method: 'POST',
@@ -403,14 +495,20 @@ document.getElementById('formAjusteActual').addEventListener('submit', function(
     })
     .then(res => res.json())
     .then(data => {
-        if(data.status === 'success') {
+        if (data.status === 'success') {
             alert('✅ ' + data.message);
             location.reload();
         } else {
-            alert('❌ ' + data.message);
+            alert('❌ ' + (data.message || 'Ocurrió un error al procesar el ajuste.'));
             btn.disabled = false;
-            btn.innerHTML = 'GUARDAR AJUSTE DE STOCK';
+            actualizarModoAjuste();
         }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('❌ Error de conexión. Intenta de nuevo.');
+        btn.disabled = false;
+        actualizarModoAjuste();
     });
 });
 
@@ -420,10 +518,16 @@ $(document).ready(function() {
         allowClear: true
     });
 
-    // Evento para cargar lotes cuando se selecciona un producto en Select2
     $('#selectProducto').on('select2:select', function (e) {
         var idProducto = e.params.data.id;
-        cargarLotes(idProducto); // Llamamos a tu función existente
+        cargarLotes(idProducto);
+    });
+
+    document.getElementById('codigoBusqueda').addEventListener('keydown', function(e) {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            buscarPieza();
+        }
     });
 });
 </script>
