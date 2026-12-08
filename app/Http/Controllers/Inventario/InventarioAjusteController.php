@@ -379,20 +379,23 @@ class InventarioAjusteController extends Controller
     }
 
     /**
-     * Reajuste de medida real de una pieza ya ingresada (ej. digitada como 0.5m cuando era 0.6m).
-     * Corrige la pieza existente sin crear una pieza nueva, ajusta lote/producto y registra la diferencia en Kardex.
+     * Reajuste de medida real de una pieza ya ingresada (entrada o salida según nueva medida final).
+     * Permite llevar la pieza a 0 (finalizada) y, opcionalmente, corregir también la medida inicial
+     * cuando se trata de un error de digitación al ingresar la compra.
      */
     public function storeReajusteMedida(Request $request)
     {
         $request->validate([
-            'id_pieza' => 'required|integer',
-            'cantidad' => 'required|numeric|min:0.0001',
-            'motivo'   => 'required|string|max:255'
+            'id_pieza'         => 'required|integer',
+            'cantidad'         => 'required|numeric|min:0',
+            'motivo'           => 'required|string|max:255',
+            'corregir_inicial' => 'nullable|boolean'
         ]);
 
         DB::beginTransaction();
         try {
             $idEmpresa = session('idEmpresa');
+            $corregirInicial = $request->boolean('corregir_inicial');
 
             $pieza = DB::table('piezas')
                 ->where('id_pieza', $request->id_pieza)
@@ -420,6 +423,9 @@ class InventarioAjusteController extends Controller
             $metrosAntes = round((float) $pieza->cantidad_metros_actual, 4);
             $pesoAntes = round((float) $pieza->peso_libras_actual, 4);
             $nuevaMedida = round((float) $request->cantidad, 4);
+            if ($nuevaMedida <= 0.0001) {
+                $nuevaMedida = 0;
+            }
             $deltaMetros = round($nuevaMedida - $metrosAntes, 4);
 
             if (abs($deltaMetros) < 0.0001) {
@@ -433,34 +439,50 @@ class InventarioAjusteController extends Controller
 
             $esEntrada = $deltaMetros > 0;
             $absDeltaMetros = abs($deltaMetros);
-            $pesoDiferencia = round($absDeltaMetros * $factorPeso, 4);
 
-            $nuevoPesoActual = $esEntrada
-                ? round($pesoAntes + $pesoDiferencia, 4)
-                : max(0, round($pesoAntes - $pesoDiferencia, 4));
+            if ($nuevaMedida == 0) {
+                // Al bajar a 0, descargamos exactamente el peso restante y finalizamos la pieza
+                $pesoDiferencia = $pesoAntes;
+                $nuevoPesoActual = 0;
+                $finalizado = 1;
+                $estadoPieza = $pieza->estado ?? 'ACTIVA';
+            } else {
+                $pesoDiferencia = round($absDeltaMetros * $factorPeso, 4);
+                $nuevoPesoActual = $esEntrada
+                    ? round($pesoAntes + $pesoDiferencia, 4)
+                    : max(0, round($pesoAntes - $pesoDiferencia, 4));
+                $finalizado = 0;
+                $estadoPieza = 'ACTIVA';
+            }
 
-            // Ajustar también la medida/peso inicial de la pieza por el mismo delta para reflejar la corrección de ingreso
-            $nuevoMetrosInicial = max($nuevaMedida, round((float) $pieza->cantidad_metros_inicial + $deltaMetros, 4));
-            $nuevoPesoInicial = max($nuevoPesoActual, round((float) $pieza->peso_libras_inicial + ($esEntrada ? $pesoDiferencia : -$pesoDiferencia), 4));
+            $updatePieza = [
+                'cantidad_metros_actual' => $nuevaMedida,
+                'peso_libras_actual'     => $nuevoPesoActual,
+                'finalizado'             => $finalizado,
+                'estado'                 => $estadoPieza,
+                'updated_at'             => now()
+            ];
+
+            // Solo corregir medida/peso inicial si el usuario marcó que es corrección de ingreso de compra
+            if ($corregirInicial) {
+                $nuevoMetrosInicial = max($nuevaMedida, round((float) $pieza->cantidad_metros_inicial + $deltaMetros, 4));
+                $nuevoPesoInicial = max($nuevoPesoActual, round((float) $pieza->peso_libras_inicial + ($esEntrada ? $pesoDiferencia : -$pesoDiferencia), 4));
+                $updatePieza['cantidad_metros_inicial'] = $nuevoMetrosInicial;
+                $updatePieza['peso_libras_inicial'] = $nuevoPesoInicial;
+            }
 
             DB::table('piezas')
                 ->where('id_pieza', $pieza->id_pieza)
                 ->where('id_empresa', $idEmpresa)
-                ->update([
-                    'cantidad_metros_inicial' => $nuevoMetrosInicial,
-                    'peso_libras_inicial'     => $nuevoPesoInicial,
-                    'cantidad_metros_actual'  => $nuevaMedida,
-                    'peso_libras_actual'      => $nuevoPesoActual,
-                    'finalizado'              => 0,
-                    'estado'                  => 'ACTIVA',
-                    'updated_at'              => now()
-                ]);
+                ->update($updatePieza);
 
             $this->actualizarTotales($pieza->id_lote, $pieza->id_producto);
 
             $signo = $esEntrada ? '+' : '-';
+            $etiquetaTipo = $corregirInicial ? 'Reajuste medida (corrección ingreso)' : 'Reajuste medida';
             $comentario = sprintf(
-                'Reajuste medida %s (%.4fm -> %.4fm, dif: %s%.4fm): %s',
+                '%s %s (%.4fm -> %.4fm, dif: %s%.4fm): %s',
+                $etiquetaTipo,
                 $pieza->codigo,
                 $metrosAntes,
                 $nuevaMedida,
@@ -491,17 +513,21 @@ class InventarioAjusteController extends Controller
             ]);
 
             DB::commit();
+            $extraFin = ($nuevaMedida == 0) ? ' Pieza finalizada en 0.' : '';
+            $extraIni = $corregirInicial ? ' Medida inicial de ingreso corregida.' : '';
             return response()->json([
                 'status'  => 'success',
                 'message' => sprintf(
-                    'Pieza %s reajustada de %.4f m a %.4f m (dif: %s%.4f m / %s%.4f lb). Lote, producto y Kardex actualizados.',
+                    'Pieza %s reajustada de %.4f m a %.4f m (dif: %s%.4f m / %s%.4f lb).%s%s Lote, producto y Kardex actualizados.',
                     $pieza->codigo,
                     $metrosAntes,
                     $nuevaMedida,
                     $signo,
                     $absDeltaMetros,
                     $signo,
-                    $pesoDiferencia
+                    $pesoDiferencia,
+                    $extraFin,
+                    $extraIni
                 )
             ]);
         } catch (\Exception $e) {

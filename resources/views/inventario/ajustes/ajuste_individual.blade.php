@@ -151,14 +151,22 @@
         <div>
             <label style="color: #94a3b8; font-weight: 600; margin-bottom: 8px; display: block;">Tipo de Ajuste</label>
             <select name="tipo_ajuste" id="tipo_ajuste" class="input-dark" style="height: 50px;" onchange="actualizarModoAjuste()">
-                <option value="RESTA">DISMINUIR (Restar metros)</option>
-                <option value="SUMA">AUMENTAR (Sumar metros)</option>
+                <option value="REAJUSTE_MEDIDA" style="color: #38bdf8; font-weight: bold;">REAJUSTE DE MEDIDA (Corregir tamaño real / Entrada o Salida)</option>
                 <option value="REINGRESO" style="color: #fbbf24; font-weight: bold;">REINGRESO (Crear pieza nueva / Sobrante de corte)</option>
-                <option value="REAJUSTE_MEDIDA" style="color: #38bdf8; font-weight: bold;">REAJUSTE DE MEDIDA (Corregir tamaño real de la pieza)</option>
                 <option value="ELIMINAR_PIEZA" style="color: #f87171; font-weight: bold;">ELIMINAR PIEZA COMPLETA (Borrar pieza y descontar stock)</option>
             </select>
 
-            <div style="margin-top: 25px;">
+            <div id="boxCorregirInicial" style="margin-top: 15px; padding: 12px 14px; background: #1e293b; border: 1px solid #38bdf8; border-radius: 8px;">
+                <label style="display: flex; align-items: flex-start; gap: 10px; cursor: pointer; margin: 0; color: #e0f2fe; font-size: 0.9rem;">
+                    <input type="checkbox" name="corregir_inicial" id="chkCorregirInicial" value="1" style="margin-top: 3px; width: 18px; height: 18px; accent-color: #38bdf8; flex-shrink: 0;">
+                    <span>
+                        <strong>Corregir medida inicial de ingreso (Compra)</strong><br>
+                        <small style="color: #94a3b8;">Marcar solo por error de digitación al ingresar la compra (actualiza también los Metros Físicos del Excel de Compras).</small>
+                    </span>
+                </label>
+            </div>
+
+            <div style="margin-top: 20px;">
                 <label style="color: #94a3b8; font-weight: 600; margin-bottom: 8px; display: block;">Motivo del Ajuste</label>
                 <textarea name="motivo" id="txtMotivo" class="input-dark"
                           style="height: 125px; resize: none;"
@@ -168,8 +176,8 @@
 
         <div style="display: flex; flex-direction: column; gap: 20px;">
             <div>
-                <label id="lblMetrosAjuste" style="color: #fbbf24; font-weight: 600; margin-bottom: 8px; display: block;">Metros a ajustar</label>
-                <input type="number" name="cantidad" id="in_metros" step="0.0001" min="0.0001" class="input-dark"
+                <label id="lblMetrosAjuste" style="color: #fbbf24; font-weight: 600; margin-bottom: 8px; display: block;">Nueva medida real (mts)</label>
+                <input type="number" name="cantidad" id="in_metros" step="0.0001" min="0" class="input-dark"
                        style="text-align: right; font-weight: bold; font-size: 1.2rem; border-color: #fbbf24 !important;"
                        placeholder="0.0000" required oninput="calcularPesoAutomatico()">
                 <div id="resumenDiferencia" style="display:none; margin-top: 8px; font-size: 0.85rem; padding: 8px 10px; border-radius: 6px; background: #1e293b; border: 1px solid #38bdf8; color: #e0f2fe;"></div>
@@ -221,12 +229,13 @@ function llenarCardAjuste(p) {
     document.getElementById('valStockActual').innerText = stockActual.toFixed(4);
     document.getElementById('valPesoActual').innerText = pesoActual.toFixed(4);
 
-    // Si estaba en REINGRESO al cambiar a pieza existente, volvemos a RESTA por defecto
+    // Si estaba en REINGRESO al cambiar a pieza existente, volvemos a REAJUSTE_MEDIDA por defecto
     const selTipo = document.getElementById('tipo_ajuste');
     if (selTipo.value === 'REINGRESO') {
-        selTipo.value = 'RESTA';
+        selTipo.value = 'REAJUSTE_MEDIDA';
     }
 
+    document.getElementById('chkCorregirInicial').checked = false;
     document.getElementById('in_metros').value = '';
     document.getElementById('in_peso_ajuste').value = '0.0000';
     actualizarModoAjuste();
@@ -240,6 +249,7 @@ function actualizarModoAjuste() {
     const banner = document.getElementById('bannerModoAjuste');
     const btn = document.getElementById('btnGuardarAjuste');
     const resumenDif = document.getElementById('resumenDiferencia');
+    const boxInicial = document.getElementById('boxCorregirInicial');
     const stockActual = parseFloat(document.getElementById('stock_actual_exacto_hidden').value) || 0;
     const pesoActual = parseFloat(document.getElementById('peso_actual_exacto_hidden').value) || 0;
     const codigoPieza = document.getElementById('codigo_pieza_hidden').value || 'seleccionada';
@@ -254,15 +264,18 @@ function actualizarModoAjuste() {
     }
     resumenDif.style.display = 'none';
     banner.style.display = 'none';
+    boxInicial.style.display = 'none';
 
     if (modo === 'REAJUSTE_MEDIDA') {
         lblMetros.innerText = 'Nueva medida real (mts)';
         lblPeso.innerText = 'Diferencia de Peso (lbs)';
+        inMetros.setAttribute('min', '0');
+        boxInicial.style.display = 'block';
         banner.style.display = 'block';
         banner.style.background = '#0c4a6e';
         banner.style.border = '1px solid #38bdf8';
         banner.style.color = '#e0f2fe';
-        banner.innerHTML = `<i class="fa-solid fa-ruler-horizontal"></i> <strong>Reajuste de Medida:</strong> Ingresa la <strong>medida real final</strong> de la pieza <strong>${codigoPieza}</strong> (ej. si dice 0.5000 m y debe ser 0.6000 m, escribe <strong>0.6</strong>). No crea pieza nueva; actualiza la pieza, el lote, el producto y registra la diferencia exacta en Kardex.`;
+        banner.innerHTML = `<i class="fa-solid fa-ruler-horizontal"></i> <strong>Reajuste de Medida:</strong> Ingresa la <strong>medida real final</strong> de la pieza <strong>${codigoPieza}</strong> (si es mayor genera entrada; si es menor genera salida; si pones <strong>0</strong> la pieza queda finalizada). No crea pieza nueva; actualiza la pieza, el lote, el producto y registra la diferencia exacta en Kardex.`;
         btn.style.background = '#0284c7';
         btn.innerHTML = '<i class="fa-solid fa-ruler-combined"></i> GUARDAR REAJUSTE DE MEDIDA';
     } else if (modo === 'ELIMINAR_PIEZA') {
@@ -290,11 +303,6 @@ function actualizarModoAjuste() {
         banner.innerHTML = `<i class="fa-solid fa-plus-circle"></i> <strong>Reingreso:</strong> Se creará una <strong>pieza nueva</strong> dentro del lote seleccionado y se sumarán sus metros, libras y conteo de piezas.`;
         btn.style.background = '#d97706';
         btn.innerHTML = '<i class="fa-solid fa-plus"></i> REGISTRAR NUEVA PIEZA';
-    } else {
-        lblMetros.innerText = 'Metros a ajustar';
-        lblPeso.innerText = 'Peso Proyectado (lbs)';
-        btn.style.background = '#059669';
-        btn.innerHTML = '<i class="fa-solid fa-shield-check"></i> GUARDAR AJUSTE DE STOCK';
     }
 
     calcularPesoAutomatico();
@@ -302,7 +310,8 @@ function actualizarModoAjuste() {
 
 function calcularPesoAutomatico() {
     const modo = document.getElementById('tipo_ajuste').value;
-    const metros = parseFloat(document.getElementById('in_metros').value) || 0;
+    const rawVal = document.getElementById('in_metros').value.trim();
+    const metros = parseFloat(rawVal);
     const factor = parseFloat(document.getElementById('factor_peso_hidden').value) || 0;
     const stockActual = parseFloat(document.getElementById('stock_actual_exacto_hidden').value) || 0;
     const pesoActual = parseFloat(document.getElementById('peso_actual_exacto_hidden').value) || 0;
@@ -315,13 +324,17 @@ function calcularPesoAutomatico() {
     }
 
     if (modo === 'REAJUSTE_MEDIDA') {
-        if (metros > 0) {
-            const difMetros = metros - stockActual;
-            const difPeso = difMetros * factor;
+        if (rawVal !== '' && !isNaN(metros) && metros >= 0) {
+            const esCero = metros <= 0.0001;
+            const nuevaMed = esCero ? 0 : metros;
+            const difMetros = nuevaMed - stockActual;
+            const difPeso = esCero ? -pesoActual : (difMetros * factor);
             const signo = difMetros >= 0 ? '+' : '';
+            const tipoMov = difMetros > 0.0001 ? 'ENTRADA' : (difMetros < -0.0001 ? 'SALIDA' : 'SIN CAMBIO');
+            const notaCero = esCero ? '<br><span style="color:#fbbf24;">La pieza se marcará como finalizada en 0.</span>' : '';
             document.getElementById('in_peso_ajuste').value = `${signo}${difPeso.toFixed(4)}`;
             resumenDif.style.display = 'block';
-            resumenDif.innerHTML = `Actual: <strong>${stockActual.toFixed(4)} m</strong> &rarr; Nueva: <strong>${metros.toFixed(4)} m</strong><br>Diferencia: <strong>${signo}${difMetros.toFixed(4)} m</strong> (${signo}${difPeso.toFixed(4)} lb)`;
+            resumenDif.innerHTML = `Actual: <strong>${stockActual.toFixed(4)} m</strong> &rarr; Nueva: <strong>${nuevaMed.toFixed(4)} m</strong><br>Diferencia (${tipoMov}): <strong>${signo}${difMetros.toFixed(4)} m</strong> (${signo}${difPeso.toFixed(4)} lb)${notaCero}`;
         } else {
             document.getElementById('in_peso_ajuste').value = '0.0000';
             resumenDif.style.display = 'none';
@@ -329,7 +342,7 @@ function calcularPesoAutomatico() {
         return;
     }
 
-    const resultado = metros * factor;
+    const resultado = (isNaN(metros) ? 0 : metros) * factor;
     document.getElementById('in_peso_ajuste').value = resultado.toFixed(4);
     resumenDif.style.display = 'none';
 }
@@ -427,7 +440,8 @@ document.getElementById('formAjusteActual').addEventListener('submit', function(
     const tipoAjuste = document.getElementById('tipo_ajuste').value;
     const idPieza = document.getElementById('id_pieza_hidden').value;
     const idLote = document.getElementById('id_lote_hidden').value;
-    const metrosIngresados = parseFloat(document.getElementById('in_metros').value) || 0;
+    const rawMetros = document.getElementById('in_metros').value.trim();
+    const metrosIngresados = parseFloat(rawMetros);
     const stockActual = parseFloat(document.getElementById('stock_actual_exacto_hidden').value) || 0;
     const pesoActual = parseFloat(document.getElementById('peso_actual_exacto_hidden').value) || 0;
     const codigoPieza = document.getElementById('codigo_pieza_hidden').value || '';
@@ -438,7 +452,7 @@ document.getElementById('formAjusteActual').addEventListener('submit', function(
             alert('⚠️ Debe seleccionar un lote para registrar la nueva pieza.');
             return;
         }
-        if (metrosIngresados <= 0) {
+        if (rawMetros === '' || isNaN(metrosIngresados) || metrosIngresados <= 0) {
             alert('⚠️ Ingrese una cantidad de metros válida mayor a 0.');
             return;
         }
@@ -449,20 +463,9 @@ document.getElementById('formAjusteActual').addEventListener('submit', function(
         }
     }
 
-    if (tipoAjuste === 'SUMA' || tipoAjuste === 'RESTA') {
-        if (metrosIngresados <= 0) {
-            alert('⚠️ Por favor, ingresa una cantidad de metros válida mayor a 0.');
-            return;
-        }
-        if (tipoAjuste === 'RESTA' && metrosIngresados > (stockActual + 0.00001)) {
-            alert('❌ ERROR DE STOCK: No puedes restar ' + metrosIngresados.toFixed(4) + ' mts porque solo hay ' + stockActual.toFixed(4) + ' mts disponibles en esta pieza.');
-            return;
-        }
-    }
-
     if (tipoAjuste === 'REAJUSTE_MEDIDA') {
-        if (metrosIngresados <= 0) {
-            alert('⚠️ Ingrese la nueva medida real de la pieza (mayor a 0).');
+        if (rawMetros === '' || isNaN(metrosIngresados) || metrosIngresados < 0) {
+            alert('⚠️ Ingrese la nueva medida real de la pieza (0 o mayor).');
             return;
         }
         if (Math.abs(metrosIngresados - stockActual) < 0.0001) {
@@ -474,6 +477,11 @@ document.getElementById('formAjusteActual').addEventListener('submit', function(
     if (motivo.length < 10) {
         alert('📝 El motivo del ajuste es muy corto. Por favor, describe mejor por qué estás realizando este cambio (mínimo 10 caracteres).');
         return;
+    }
+
+    if (tipoAjuste === 'REAJUSTE_MEDIDA' && metrosIngresados <= 0.0001) {
+        const okCero = confirm(`¿Está seguro de dejar la pieza ${codigoPieza} en 0.0000 m?\n\nLa pieza se marcará como finalizada y se descontarán ${stockActual.toFixed(4)} m y ${pesoActual.toFixed(4)} lb del stock y Kardex.`);
+        if (!okCero) return;
     }
 
     if (tipoAjuste === 'ELIMINAR_PIEZA') {
