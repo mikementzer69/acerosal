@@ -150,12 +150,12 @@ class LibroVentasService
             $razonLimpia = '';
         }
 
-        $empresaNombre = trim((string) (
+        $empresaNombre = $this->sanitizarTextoUtf8(trim((string) (
             ($emisorApi['nombre_razon_social'] ?? '')
             ?: ($empresa->nombre ?? '')
             ?: $razonLimpia
             ?: 'ACEROSAL S.A. DE C.V.'
-        ));
+        )));
 
         return [
             'empresa' => [
@@ -401,7 +401,7 @@ class LibroVentasService
                 'sello_recibido'    => trim((string) ($doc['sello_recibido'] ?? '')),
                 'estado_mh'         => trim((string) ($doc['estado_mh'] ?? 'PROCESADO')),
                 'invalidado'        => $invalidado,
-                'cliente_nombre'    => mb_strtoupper(trim((string) ($doc['cliente_nombre'] ?? ($cliente->nombre ?? 'CONSUMIDOR FINAL'))), 'UTF-8'),
+                'cliente_nombre'    => mb_strtoupper($this->sanitizarTextoUtf8((string) ($doc['cliente_nombre'] ?? ($cliente->nombre ?? 'CONSUMIDOR FINAL'))), 'UTF-8'),
                 'cliente_nrc'       => $nrc,
                 'cliente_nit'       => $nit,
                 'cliente_dui'       => $dui,
@@ -473,7 +473,7 @@ class LibroVentasService
                 'sello_recibido'    => trim((string) ($ord->dte_sello_recibido ?? '')),
                 'estado_mh'         => 'PROCESADO',
                 'invalidado'        => $invalidado,
-                'cliente_nombre'    => mb_strtoupper(trim((string) ($cliente->nombre ?? 'CONSUMIDOR FINAL')), 'UTF-8'),
+                'cliente_nombre'    => mb_strtoupper($this->sanitizarTextoUtf8((string) ($cliente->nombre ?? 'CONSUMIDOR FINAL')), 'UTF-8'),
                 'cliente_nrc'       => $this->limpiarTexto($cliente->nrc ?? ''),
                 'cliente_nit'       => $this->limpiarTexto($cliente->nit ?? ''),
                 'cliente_dui'       => $this->limpiarTexto($cliente->dui ?? ''),
@@ -912,7 +912,78 @@ class LibroVentasService
 
     protected function limpiarTexto(?string $valor): string
     {
-        return trim((string) ($valor ?? ''));
+        return $this->sanitizarTextoUtf8($valor);
+    }
+
+    /**
+     * Limpia y repara problemas de codificación Latin-1 / Windows-1252 o caracteres U+FFFD ()
+     * heredados en nombres de clientes (frecuentemente la letra Ñ), evitando símbolos rotos
+     * en pantalla, PDF, Excel y CSV de Hacienda.
+     */
+    protected function sanitizarTextoUtf8(?string $valor): string
+    {
+        $texto = trim((string) ($valor ?? ''));
+        if ($texto === '') {
+            return '';
+        }
+
+        // 1. Si trae bytes Windows-1252 / ISO-8859-1 sin convertir a UTF-8, convertir correctamente
+        if (!mb_check_encoding($texto, 'UTF-8')) {
+            $texto = mb_convert_encoding($texto, 'UTF-8', 'Windows-1252');
+        }
+
+        // 2. Si el origen ya guardó el carácter de reemplazo U+FFFD (), reparar palabras comunes y la Ñ
+        if (str_contains($texto, "\xEF\xBF\xBD")) {
+            $reemplazos = [
+                "CONSTRUCCI\xEF\xBF\xBDN"  => 'CONSTRUCCIÓN',
+                "ADMINISTRACI\xEF\xBF\xBDN" => 'ADMINISTRACIÓN',
+                "DISTRIBUCI\xEF\xBF\xBDN"   => 'DISTRIBUCIÓN',
+                "IMPORTACI\xEF\xBF\xBDN"    => 'IMPORTACIÓN',
+                "EXPORTACI\xEF\xBF\xBDN"    => 'EXPORTACIÓN',
+                "FABRICACI\xEF\xBF\xBDN"    => 'FABRICACIÓN',
+                "REPARACI\xEF\xBF\xBDN"     => 'REPARACIÓN',
+                "INSTALACI\xEF\xBF\xBDN"    => 'INSTALACIÓN',
+                "CORPORACI\xEF\xBF\xBDN"    => 'CORPORACIÓN',
+                "ASOCIACI\xEF\xBF\xBDN"     => 'ASOCIACIÓN',
+                "PRODUCCI\xEF\xBF\xBDN"     => 'PRODUCCIÓN',
+                "FUNDICI\xEF\xBF\xBDN"      => 'FUNDICIÓN',
+                "SOLUCI\xEF\xBF\xBDN"       => 'SOLUCIÓN',
+                "INGENIER\xEF\xBF\xBDA"     => 'INGENIERÍA',
+                "FERRETER\xEF\xBF\xBDA"     => 'FERRETERÍA',
+                "CARPINTER\xEF\xBF\xBDA"    => 'CARPINTERÍA',
+                "CERRAJER\xEF\xBF\xBDA"     => 'CERRAJERÍA',
+                "MEC\xEF\xBF\xBDNICA"       => 'MECÁNICA',
+                "HIDR\xEF\xBF\xBDULICA"     => 'HIDRÁULICA',
+                "EL\xEF\xBF\xBDCTRICA"      => 'ELÉCTRICA',
+                "T\xEF\xBF\xBDCNICA"        => 'TÉCNICA',
+                "MET\xEF\xBF\xBDLICA"       => 'METÁLICA',
+                "MART\xEF\xBF\xBDNEZ"       => 'MARTÍNEZ',
+                "RAM\xEF\xBF\xBDREZ"        => 'RAMÍREZ',
+                "GONZ\xEF\xBF\xBDLEZ"       => 'GONZÁLEZ',
+                "HERN\xEF\xBF\xBDNDEZ"      => 'HERNÁNDEZ',
+                "P\xEF\xBF\xBDREZ"          => 'PÉREZ',
+                "L\xEF\xBF\xBDPEZ"          => 'LÓPEZ',
+                "G\xEF\xBF\xBDMEZ"          => 'GÓMEZ',
+                "S\xEF\xBF\xBDNCHEZ"        => 'SÁNCHEZ',
+                "GARC\xEF\xBF\xBDA"         => 'GARCÍA',
+                "RODR\xEF\xBF\xBDGUEZ"      => 'RODRÍGUEZ',
+                "V\xEF\xBF\xBDSQUEZ"        => 'VÁSQUEZ',
+                "JIM\xEF\xBF\xBDNEZ"        => 'JIMÉNEZ',
+                "M\xEF\xBF\xBDNDEZ"         => 'MÉNDEZ',
+                "BEN\xEF\xBF\xBDTEZ"        => 'BENÍTEZ',
+            ];
+            $texto = str_ireplace(array_keys($reemplazos), array_values($reemplazos), $texto);
+
+            // Cualquier  rodeado de letras en nombres salvadoreños (SALVADOREAS, SALVADOREOS, COMPAIA, PEA, etc.) corresponde a Ñ
+            $texto = preg_replace('/(?<=\p{L})\x{FFFD}(?=\p{L})/u', 'Ñ', $texto) ?? $texto;
+            // Eliminar cualquier  suelto restante
+            $texto = str_replace("\xEF\xBF\xBD", '', $texto);
+        }
+
+        // Quitar caracteres de control invisibles que rompen XML/Excel/CSV
+        $texto = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', '', $texto) ?? $texto;
+
+        return trim(preg_replace('/\s+/u', ' ', $texto) ?? $texto);
     }
 
     protected function soloAlfanumerico(?string $valor): string
@@ -922,8 +993,14 @@ class LibroVentasService
 
     protected function limpiarCsv(?string $valor): string
     {
-        $limpio = str_replace([';', "\r", "\n"], ' ', trim((string) ($valor ?? '')));
-        return preg_replace('/\s+/', ' ', $limpio);
+        $limpio = $this->sanitizarTextoUtf8($valor);
+        // Normalizar a ASCII limpio para evitar rechazos o caracteres corruptos en el cargador CSV F07 de Hacienda
+        $limpio = strtr($limpio, [
+            'Á' => 'A', 'É' => 'E', 'Í' => 'I', 'Ó' => 'O', 'Ú' => 'U', 'Ü' => 'U', 'Ñ' => 'N',
+            'á' => 'a', 'é' => 'e', 'í' => 'i', 'ó' => 'o', 'ú' => 'u', 'ü' => 'u', 'ñ' => 'n',
+        ]);
+        $limpio = str_replace([';', "\r", "\n"], ' ', $limpio);
+        return trim(preg_replace('/\s+/', ' ', $limpio) ?? $limpio);
     }
 
     protected function fmtCsv(float $monto): string

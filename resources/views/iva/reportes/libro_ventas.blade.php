@@ -19,6 +19,7 @@
         'modo_cf'            => $f['modo_cf'],
         'incluir_anulados'   => $f['incluir_anulados'] ? 1 : 0,
         'tipo_ingreso_renta' => $f['tipo_ingreso_renta'],
+        'per_page'           => $perPage ?? 25,
     ];
 @endphp
 
@@ -185,6 +186,59 @@
         border: none;
         cursor: pointer;
     }
+    .erp-pagination {
+        display: flex;
+        justify-content: center;
+    }
+    .erp-pagination nav {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+    }
+    .erp-pagination .pagination {
+        display: flex;
+        list-style: none;
+        gap: 6px;
+        padding: 0;
+        margin: 0;
+        align-items: center;
+        flex-wrap: wrap;
+    }
+    .erp-pagination .page-link {
+        background-color: #1e293b !important;
+        border: 1px solid #334155 !important;
+        color: #e2e8f0 !important;
+        padding: 7px 13px;
+        border-radius: 6px;
+        text-decoration: none;
+        font-size: 0.85rem;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        transition: all 0.2s ease;
+    }
+    .erp-pagination .page-item.active .page-link {
+        background-color: #2563eb !important;
+        border-color: #2563eb !important;
+        color: #ffffff !important;
+        font-weight: 700;
+    }
+    .erp-pagination .page-item.disabled .page-link {
+        background-color: #0f172a !important;
+        border-color: #1e293b !important;
+        color: #475569 !important;
+        cursor: not-allowed;
+        opacity: 0.6;
+    }
+    .erp-pagination .page-link:hover:not(.disabled) {
+        background-color: #334155 !important;
+        color: #38bdf8 !important;
+        border-color: #38bdf8 !important;
+    }
+    .erp-pagination .small.text-muted,
+    .erp-pagination p {
+        display: none;
+    }
 </style>
 
 <div class="erp-section" style="max-width: 1440px;">
@@ -279,6 +333,17 @@
                     @foreach($tiposIngresoRenta as $cod => $desc)
                         <option value="{{ $cod }}" {{ (string) $f['tipo_ingreso_renta'] === (string) $cod ? 'selected' : '' }}>
                             {{ $desc }}
+                        </option>
+                    @endforeach
+                </select>
+            </div>
+
+            <div>
+                <label for="per_page" style="display: block; font-size: 12px; font-weight: 700; color: #334155; margin-bottom: 4px;">Por página:</label>
+                <select id="per_page" name="per_page" class="search-input" style="min-width: 85px;">
+                    @foreach([15, 25, 50, 100] as $optPerPage)
+                        <option value="{{ $optPerPage }}" {{ (int) ($perPage ?? 25) === $optPerPage ? 'selected' : '' }}>
+                            {{ $optPerPage }}
                         </option>
                     @endforeach
                 </select>
@@ -383,7 +448,7 @@
                     </tr>
                 </thead>
                 <tbody>
-                    @forelse($contrib['registros'] as $r)
+                    @forelse($contribuyentesPaginados as $r)
                         @php
                             $rowClass = $r['invalidado'] ? 'lv-anulado' : ($r['tipo_dte'] === '05' ? 'lv-nc' : '');
                             $badgeClass = $r['invalidado'] ? 'lv-badge-an' : match($r['tipo_dte']) {
@@ -424,7 +489,7 @@
                 </tbody>
                 <tfoot>
                     <tr>
-                        <td colspan="9" style="text-align: right;">TOTALES LIBRO DE VENTAS A CONTRIBUYENTES:</td>
+                        <td colspan="9" style="text-align: right;">TOTALES DEL PERÍODO (CONTRIBUYENTES):</td>
                         <td class="lv-num">${{ number_format($tc['exentas'], 2) }}</td>
                         <td class="lv-num">${{ number_format($tc['no_sujetas'], 2) }}</td>
                         <td class="lv-num">${{ number_format($tc['gravadas'], 2) }}</td>
@@ -436,6 +501,22 @@
                 </tfoot>
             </table>
         </div>
+
+        @if($contribuyentesPaginados->total() > 0)
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 14px; flex-wrap: wrap; gap: 12px; padding: 11px 16px; background: #0f172a; border: 1px solid #334155; border-radius: 8px;">
+                <div style="color: #94a3b8; font-size: 13px;">
+                    Mostrando del <strong style="color: #ffffff;">{{ $contribuyentesPaginados->firstItem() ?? 0 }}</strong>
+                    al <strong style="color: #ffffff;">{{ $contribuyentesPaginados->lastItem() ?? 0 }}</strong>
+                    de <strong style="color: #38bdf8;">{{ $contribuyentesPaginados->total() }}</strong> documentos
+                    (Página <strong style="color: #ffffff;">{{ $contribuyentesPaginados->currentPage() }}</strong> de {{ $contribuyentesPaginados->lastPage() }})
+                </div>
+                @if($contribuyentesPaginados->hasPages())
+                    <div class="erp-pagination" style="margin: 0;">
+                        {{ $contribuyentesPaginados->onEachSide(1)->links('pagination::bootstrap-5') }}
+                    </div>
+                @endif
+            </div>
+        @endif
 
     {{-- ================================================================
          TAB 2: LIBRO CONSUMIDOR FINAL Y EXPORTACIONES (ANEXO 2)
@@ -461,7 +542,7 @@
                         </tr>
                     </thead>
                     <tbody>
-                        @forelse($cf['agrupado_dia'] as $g)
+                        @forelse($cfPaginados as $g)
                             <tr>
                                 <td style="text-align: center; white-space: nowrap;">{{ $g['fecha_larga'] }}</td>
                                 <td style="text-align: center;">
@@ -490,7 +571,7 @@
                     </tbody>
                     <tfoot>
                         <tr>
-                            <td colspan="4" style="text-align: right;">TOTALES CONSUMIDOR FINAL Y EXPORTACIONES:</td>
+                            <td colspan="4" style="text-align: right;">TOTALES DEL PERÍODO (CONSUMIDOR FINAL Y EXP.):</td>
                             <td style="text-align: center;">{{ $tcf['cantidad_docs'] }}</td>
                             <td style="text-align: center;">{{ $tcf['cantidad_anulados'] }}</td>
                             <td class="lv-num">${{ number_format($tcf['exentas'], 2) }}</td>
@@ -523,7 +604,7 @@
                         </tr>
                     </thead>
                     <tbody>
-                        @forelse($cf['detalle_docs'] as $d)
+                        @forelse($cfPaginados as $d)
                             <tr class="{{ $d['invalidado'] ? 'lv-anulado' : '' }}">
                                 <td style="text-align: center;">{{ $d['correlativo'] }}</td>
                                 <td style="text-align: center; white-space: nowrap;">{{ $d['fecha_larga'] }}</td>
@@ -551,6 +632,22 @@
                         @endforelse
                     </tbody>
                 </table>
+            </div>
+        @endif
+
+        @if($cfPaginados->total() > 0)
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 14px; flex-wrap: wrap; gap: 12px; padding: 11px 16px; background: #0f172a; border: 1px solid #334155; border-radius: 8px;">
+                <div style="color: #94a3b8; font-size: 13px;">
+                    Mostrando del <strong style="color: #ffffff;">{{ $cfPaginados->firstItem() ?? 0 }}</strong>
+                    al <strong style="color: #ffffff;">{{ $cfPaginados->lastItem() ?? 0 }}</strong>
+                    de <strong style="color: #38bdf8;">{{ $cfPaginados->total() }}</strong> {{ $f['modo_cf'] === 'diario' ? 'días' : 'documentos' }}
+                    (Página <strong style="color: #ffffff;">{{ $cfPaginados->currentPage() }}</strong> de {{ $cfPaginados->lastPage() }})
+                </div>
+                @if($cfPaginados->hasPages())
+                    <div class="erp-pagination" style="margin: 0;">
+                        {{ $cfPaginados->onEachSide(1)->links('pagination::bootstrap-5') }}
+                    </div>
+                @endif
             </div>
         @endif
 

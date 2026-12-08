@@ -7,6 +7,7 @@ use App\Services\Iva\LibroVentasService;
 use App\Services\SimpleXlsxExporter;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 
 class LibroVentasController extends Controller
 {
@@ -29,6 +30,7 @@ class LibroVentasController extends Controller
             'modo_cf'            => 'nullable|string|in:diario,detalle',
             'incluir_anulados'   => 'nullable',
             'tipo_ingreso_renta' => 'nullable|string|max:5',
+            'per_page'           => 'nullable|integer|in:15,25,50,100',
         ]);
 
         // Si el formulario ya fue enviado (tiene mes/anio en query), respetar checkbox desmarcado;
@@ -44,6 +46,7 @@ class LibroVentasController extends Controller
             'modo_cf'            => $validated['modo_cf'] ?? 'diario',
             'incluir_anulados'   => $incluirAnulados,
             'tipo_ingreso_renta' => $validated['tipo_ingreso_renta'] ?? '3',
+            'per_page'           => (int) ($validated['per_page'] ?? 25),
         ];
     }
 
@@ -55,6 +58,30 @@ class LibroVentasController extends Controller
         $filtros = $this->extraerFiltros($request);
         $reporte = $this->libroService->generar($filtros);
 
+        $perPage = $filtros['per_page'];
+        $currentPage = LengthAwarePaginator::resolveCurrentPage();
+
+        // Paginar el listado activo (los totales y descargas siempre cubren el mes completo)
+        $listaContrib = $reporte['contribuyentes']['registros'];
+        $contribuyentesPaginados = new LengthAwarePaginator(
+            array_slice($listaContrib, ($currentPage - 1) * $perPage, $perPage),
+            count($listaContrib),
+            $perPage,
+            $currentPage,
+            ['path' => $request->url(), 'query' => $request->query()]
+        );
+
+        $listaCf = $filtros['modo_cf'] === 'diario'
+            ? $reporte['consumidor_final']['agrupado_dia']
+            : $reporte['consumidor_final']['detalle_docs'];
+        $cfPaginados = new LengthAwarePaginator(
+            array_slice($listaCf, ($currentPage - 1) * $perPage, $perPage),
+            count($listaCf),
+            $perPage,
+            $currentPage,
+            ['path' => $request->url(), 'query' => $request->query()]
+        );
+
         $meses = LibroVentasService::MESES;
         $tiposIngresoRenta = LibroVentasService::TIPOS_INGRESO_RENTA;
         $anioActual = (int) now()->year;
@@ -62,6 +89,9 @@ class LibroVentasController extends Controller
 
         return view('iva.reportes.libro_ventas', compact(
             'reporte',
+            'contribuyentesPaginados',
+            'cfPaginados',
+            'perPage',
             'meses',
             'anios',
             'tiposIngresoRenta'
