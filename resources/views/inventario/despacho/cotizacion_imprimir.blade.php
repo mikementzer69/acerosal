@@ -685,17 +685,17 @@
                             <strong>{{ $d->familia->nombre ?? 'N/A' }}</strong>
                         </td>
                         <td>
-                            <div class="prod-title">{{ $d->producto->descripcion ?? 'Producto' }}</div>
                             @if(!empty(trim($d->medida_solicitada ?? '')))
-                                <span class="prod-specs">
-                                    ({{ trim($d->medida_solicitada) }})
-                                </span>
-                            @elseif($mm > 0 || ($plg && $plg != '-'))
-                                <span class="prod-specs">
-                                    ({{ $mm > 0 ? $mm.' mm' : '' }}
-                                    {{ ($mm > 0 && $plg != '-') ? ' / ' : '' }}
-                                    {{ $plg != '-' ? $plg.' plg' : '' }})
-                                </span>
+                                <div class="prod-title">{{ trim($d->medida_solicitada) }}</div>
+                            @else
+                                <div class="prod-title">{{ $d->producto->descripcion ?? 'Producto' }}</div>
+                                @if($mm > 0 || ($plg && $plg != '-'))
+                                    <span class="prod-specs">
+                                        ({{ $mm > 0 ? $mm.' mm' : '' }}
+                                        {{ ($mm > 0 && $plg != '-') ? ' / ' : '' }}
+                                        {{ $plg != '-' ? $plg.' plg' : '' }})
+                                    </span>
+                                @endif
                             @endif
                         </td>
                         <td class="text-center">
