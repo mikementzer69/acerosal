@@ -686,7 +686,11 @@
                         </td>
                         <td>
                             <div class="prod-title">{{ $d->producto->descripcion ?? 'Producto' }}</div>
-                            @if($mm > 0 || ($plg && $plg != '-'))
+                            @if(!empty(trim($d->medida_solicitada ?? '')))
+                                <span class="prod-specs">
+                                    ({{ trim($d->medida_solicitada) }})
+                                </span>
+                            @elseif($mm > 0 || ($plg && $plg != '-'))
                                 <span class="prod-specs">
                                     ({{ $mm > 0 ? $mm.' mm' : '' }}
                                     {{ ($mm > 0 && $plg != '-') ? ' / ' : '' }}
@@ -705,7 +709,7 @@
                             @else
                                 <span style="font-weight: 600;">1 corte</span>
                                 <div style="font-size: 10px; color: #64748b; margin-top: 2px;">
-                                    {{ $d->medida_solicitada ? $d->medida_solicitada : number_format($d->medida_unitaria, 4).' m' }}
+                                    {{ number_format($d->medida_unitaria, 4) }} m
                                 </div>
                             @endif
                         </td>
