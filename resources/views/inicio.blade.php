@@ -13,6 +13,7 @@
         $idRol = $usuarioActual ? $usuarioActual->id_rol : null;
         $esVendedor = $usuarioActual ? $usuarioActual->esPerfilVendedor() : false;
         $esVendedorSupervisor = $usuarioActual ? $usuarioActual->esVendedorSupervisor() : false;
+        $esContador = $usuarioActual ? $usuarioActual->esContador() : false;
         $esBodeguero = ($idRol == 2);
     @endphp
 
@@ -71,6 +72,39 @@
                     </div>
                 </a>
             @endif
+        @elseif($esContador)
+            {{-- Accesos para Contador --}}
+            <a href="{{ route('cxc.index') }}" class="dash-card">
+                <div class="dash-icon bg-blue"><i class="fa-solid fa-hand-holding-dollar"></i></div>
+                <div class="dash-info">
+                    <h3>Cartera CxC</h3>
+                    <p>Facturas pendientes y vencimientos</p>
+                </div>
+            </a>
+
+            <a href="{{ route('cxc.pagos.create') }}" class="dash-card">
+                <div class="dash-icon bg-green"><i class="fa-solid fa-cash-register"></i></div>
+                <div class="dash-info">
+                    <h3>Registrar Cobro</h3>
+                    <p>Emitir recibos y aplicar abonos</p>
+                </div>
+            </a>
+
+            <a href="{{ route('cxc.reportes.antiguedad') }}" class="dash-card">
+                <div class="dash-icon bg-yellow"><i class="fa-solid fa-clock-rotate-left"></i></div>
+                <div class="dash-info">
+                    <h3>Antigüedad de Saldos</h3>
+                    <p>Mora 30 / 60 / 90+ días</p>
+                </div>
+            </a>
+
+            <a href="{{ route('iva.reportes.libro_ventas') }}" class="dash-card">
+                <div class="dash-icon bg-purple"><i class="fa-solid fa-book-bookmark"></i></div>
+                <div class="dash-info">
+                    <h3>Libro de Ventas (MH)</h3>
+                    <p>Anexos F07 y reportes IVA</p>
+                </div>
+            </a>
         @else
             {{-- Accesos Administrador / General --}}
             <a href="{{ route('compras.nueva') }}" class="dash-card">
@@ -140,7 +174,26 @@
                     <i class="fa-solid fa-receipt"></i> Ventas Diarias (DTE)
                 </a>
             @endif
+        @elseif($esContador)
+            <a href="{{ route('cxc.index') }}" class="quick-btn">
+                <i class="fa-solid fa-wallet"></i> Cartera CxC
+            </a>
+
+            <a href="{{ route('cxc.reportes.estado_cuenta') }}" class="quick-btn">
+                <i class="fa-solid fa-address-card"></i> Estado de Cuenta
+            </a>
+
+            <a href="{{ route('asientos.index') }}" class="quick-btn">
+                <i class="fa-solid fa-book"></i> Partidas Contables
+            </a>
+
+            <a href="{{ route('clientes.index') }}" class="quick-btn">
+                <i class="fa-solid fa-users"></i> Clientes
+            </a>
         @else
+            <a href="{{ route('cxc.index') }}" class="quick-btn">
+                <i class="fa-solid fa-hand-holding-dollar"></i> Cuentas x Cobrar
+            </a>
             <a href="{{ route('inventario.form') }}" class="quick-btn">
                 <i class="fa-solid fa-warehouse"></i> Inventario
             </a>

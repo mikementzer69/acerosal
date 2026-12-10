@@ -121,13 +121,15 @@
                         </td>
 
                         <td class="erp-actions-cell" style="white-space: nowrap;">
-                            {{-- ESTADO DE CUENTA CXC --}}
+                            {{-- ESTADO DE CUENTA CXC (Solo Contador y Administración) --}}
+                            @if(auth()->check() && auth()->user()->puedeAccederCxc())
                             <a href="{{ route('cxc.reportes.estado_cuenta', $cliente->id_cliente) }}"
                                class="btn-table"
                                style="background: #0284c7; color: #fff;"
                                title="Estado de Cuenta CxC">
                                 <i class="fa-solid fa-file-invoice-dollar"></i>
                             </a>
+                            @endif
 
                             {{-- EDITAR --}}
                             <a href="{{ route('clientes.edit', $cliente->id_cliente) }}"

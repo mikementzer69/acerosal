@@ -15,12 +15,14 @@
         $usuarioActual = auth()->check() ? auth()->user() : null;
         $idRol = $usuarioActual ? $usuarioActual->id_rol : null;
         $esVendedor = $usuarioActual ? $usuarioActual->esPerfilVendedor() : false;
+        $esContador = $usuarioActual ? $usuarioActual->esContador() : false;
+        $puedeVerCxc = $usuarioActual ? $usuarioActual->puedeAccederCxc() : false;
         $esBodeguero = ($idRol == 2);
     @endphp
 
     <ul class="sidebar-menu">
 
-        <!-- FORMULARIOS (Oculto para Vendedor y Bodeguero, excepto Clientes para Vendedor/Admin) -->
+        <!-- FORMULARIOS (Oculto para Bodeguero; Clientes visible para Admin, Vendedor y Contador) -->
         @if(!$esBodeguero)
         <li class="sidebar-section">
             <button class="sidebar-item" onclick="toggleSubmenu('formMenu')">
@@ -30,7 +32,7 @@
             </button>
 
             <ul id="formMenu" class="sidebar-submenu">
-                @if(!$esVendedor)
+                @if(!$esVendedor && !$esContador)
                     <li><a href="{{ route('empresa.lista') }}">Nueva Empresa</a></li>
                     <li><a href="{{ route('familia.lista') }}">Nueva Calidad</a></li>
                     <li><a href="{{ route('costo.lista') }}">Nuevo Costo</a></li>
@@ -41,11 +43,13 @@
                         <li><a href="{{ route('usuarios.index') }}">Nuevo Usuario</a></li>
                         <li><a href="{{ route('roles.index') }}">Nuevo Rol</a></li>
                     @endif
+                @endif
 
+                @if(!$esVendedor)
                     <li><a href="{{ route('proveedores.index') }}">Nuevo Proveedor</a></li>
                 @endif
 
-                {{-- Clientes: visible para Administrador y Vendedor --}}
+                {{-- Clientes: visible para Administrador, Contador y Vendedor --}}
                 <li><a href="{{ route('clientes.index') }}">Nuevo Cliente</a></li>
             </ul>
         </li>
@@ -60,33 +64,35 @@
             </button>
 
             <ul id="inventarioMenu" class="sidebar-submenu">
-                @if(!$esVendedor && !$esBodeguero)
+                @if(!$esVendedor && !$esBodeguero && !$esContador)
                     <li>
                         <a href="{{ route('compras.index') }}">Nueva Compra</a>
                     </li>
                 @endif
 
-                {{-- Consulta de inventario: visible para Admin y Bodeguero --}}
+                {{-- Consulta de inventario: visible para Admin, Contador y Bodeguero --}}
                 @if(!$esVendedor)
                     <li>
                         <a href="{{ route('inventario.inventario.productos.index') }}">Consulta de inventario</a>
                     </li>
                 @endif
 
-                @if(!$esVendedor && !$esBodeguero)
+                @if(!$esVendedor && !$esBodeguero && !$esContador)
                     <li>
                         <a href="{{ route('inventario.automatico') }}">Ingreso a inventario</a>
                     </li>
                 @endif
 
-                {{-- Órdenes de despacho: visible para todos (Admin, Vendedor, Bodeguero) --}}
+                {{-- Órdenes de despacho: visible para Admin, Vendedor y Bodeguero --}}
+                @if(!$esContador)
                 <li>
                     <a href="{{ route('inventario.despacho.index') }}">
                         Órdenes de despacho
                     </a>
                 </li>
+                @endif
 
-                @if(!$esVendedor && !$esBodeguero)
+                @if(!$esVendedor && !$esBodeguero && !$esContador)
                     <li>
                         <a href="{{ route('inventario.etiquetas.index') }}">
                             Etiquetas de Piezas
@@ -106,7 +112,7 @@
                     </li>
                 @endif
 
-                {{-- Kardex: visible para Admin y Bodeguero --}}
+                {{-- Kardex: visible para Admin, Contador y Bodeguero --}}
                 @if(!$esVendedor)
                     <li class="nav-item">
                         <a href="{{ route('inventario.ajuste.kardex') }}" class="nav-link {{ request()->is('inventario/ajustes/kardex*') ? 'active' : '' }}">
@@ -116,12 +122,15 @@
                     </li>
                 @endif
 
-                @if(!$esVendedor && !$esBodeguero)
+                @if(!$esVendedor && !$esBodeguero && !$esContador)
                     <li>
                         <a href="{{ route('inventario.cierre.diario') }}">
                             Cierre diario
                         </a>
                     </li>
+                @endif
+
+                @if(!$esVendedor && !$esBodeguero)
                     <li>
                         <a href="{{ route('inventario.reportes.index') }}"
                            style="{{ request()->routeIs('inventario.reportes.*') ? 'background: #2563eb; color: #fff; font-weight: 700;' : '' }}">
@@ -150,7 +159,8 @@
         </li>
         @endif
 
-        <!-- CUENTAS POR COBRAR (Abierto de momento según indicación) -->
+        <!-- CUENTAS POR COBRAR (Exclusivo Contador y Administración) -->
+        @if($puedeVerCxc)
         @php
             $enCxc = request()->is('cxc*');
         @endphp
@@ -200,6 +210,7 @@
                 </li>
             </ul>
         </li>
+        @endif
 
         <!-- IVA (Oculto para Bodegueros) -->
         @if(!$esBodeguero)
@@ -233,7 +244,7 @@
                                 <i class="fa-solid fa-receipt"></i> Ventas Diarias (DTE)
                             </a>
                         </li>
-                        @if(auth()->check() && in_array((int)auth()->user()->id_rol, [1, 4], true))
+                        @if($puedeVerCxc)
                         <li>
                             <a href="{{ route('iva.reportes.libro_ventas') }}"
                                style="{{ request()->routeIs('iva.reportes.libro_ventas*') ? 'background: #2563eb; color: #fff; font-weight: 700;' : '' }}">

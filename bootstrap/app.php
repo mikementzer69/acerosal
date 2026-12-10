@@ -26,6 +26,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'bloquear.mes' => \App\Http\Middleware\BloquearMesCerrado::class,
             'admin' => \App\Http\Middleware\SoloAdmin::class,
             'superadmin' => \App\Http\Middleware\SoloSuperAdmin::class,
+            'acceso.cxc' => \App\Http\Middleware\AccesoCxc::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

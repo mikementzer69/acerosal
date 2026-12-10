@@ -7,6 +7,16 @@
 SET NAMES utf8mb4;
 
 -- ----------------------------------------------------------------------------
+-- 0. ROL: Contador (Se inserta automáticamente si aún no existe en `roles`)
+-- ----------------------------------------------------------------------------
+INSERT INTO `roles` (`name`, `inactivo`, `guard_name`, `created_at`, `updated_at`)
+SELECT 'Contador', 0, 'Contador con acceso a Cuentas por Cobrar, Contabilidad e IVA', NOW(), NOW()
+FROM DUAL
+WHERE NOT EXISTS (
+    SELECT 1 FROM `roles` WHERE UPPER(TRIM(`name`)) = 'CONTADOR'
+);
+
+-- ----------------------------------------------------------------------------
 -- 1. TABLA: cxc_cuentas (Cartera de Documentos / Facturas por Cobrar)
 -- ----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS `cxc_cuentas` (

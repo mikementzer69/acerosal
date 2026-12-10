@@ -456,8 +456,8 @@ Route::prefix('iva/reportes')->name('iva.reportes.')->group(function () {
         ->name('ventas_diarias.excel');
 });
 
-// Libros de Ventas (Normativa Ministerio de Hacienda - F07 DTE) — Exclusivo Admin
-Route::middleware(['auth.custom', 'admin'])->prefix('iva/reportes')->name('iva.reportes.')->group(function () {
+// Libros de Ventas (Normativa Ministerio de Hacienda - F07 DTE) — Admin y Contador
+Route::middleware(['auth.custom', 'acceso.cxc'])->prefix('iva/reportes')->name('iva.reportes.')->group(function () {
     Route::get('/libro-ventas', [LibroVentasController::class, 'index'])
         ->name('libro_ventas');
     Route::get('/libro-ventas/pdf', [LibroVentasController::class, 'exportPdf'])
@@ -525,9 +525,14 @@ Route::post('/inventario/reingreso/store', [App\Http\Controllers\Inventario\Inve
 Route::resource('clientes', ClienteController::class);
 
 // =========================================================================
-// MÓDULO DE CUENTAS POR COBRAR (CxC) — Abierto a usuarios autenticados
+// MÓDULO DE CUENTAS POR COBRAR (CxC) — Exclusivo Contador y Administración
 // =========================================================================
-Route::middleware('auth.custom')->prefix('cxc')->name('cxc.')->group(function () {
+// Endpoint AJAX del semáforo de crédito (permitido a usuarios autenticados en Orden de Despacho)
+Route::middleware('auth.custom')
+    ->get('/cxc/ajax/credito-cliente/{id_cliente}', [CxcController::class, 'estadoCreditoAjax'])
+    ->name('cxc.ajax.credito_cliente');
+
+Route::middleware(['auth.custom', 'acceso.cxc'])->prefix('cxc')->name('cxc.')->group(function () {
     // Cartera principal y sincronizador DTE
     Route::get('/', [CxcController::class, 'index'])->name('index');
     Route::post('/sincronizar-dte', [CxcController::class, 'sincronizarDte'])->name('sincronizar_dte');
@@ -540,8 +545,7 @@ Route::middleware('auth.custom')->prefix('cxc')->name('cxc.')->group(function ()
     Route::get('/cuentas/{id}', [CxcController::class, 'showCuenta'])->name('cuentas.show');
     Route::post('/cuentas/{id}/anular', [CxcController::class, 'anularCuenta'])->name('cuentas.anular');
 
-    // Endpoints AJAX (Semáforo de crédito en Despacho y listado FIFO de facturas pendientes)
-    Route::get('/ajax/credito-cliente/{id_cliente}', [CxcController::class, 'estadoCreditoAjax'])->name('ajax.credito_cliente');
+    // Endpoint AJAX de facturas pendientes FIFO para pantalla de cobro
     Route::get('/ajax/facturas-pendientes/{id_cliente}', [CxcController::class, 'facturasPendientesAjax'])->name('ajax.facturas_pendientes');
 
     // Recibos de Caja / Abonos

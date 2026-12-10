@@ -100,4 +100,22 @@ class Usuario extends Authenticatable
     {
         return $this->esVendedorRestringido() || $this->esVendedorSupervisor();
     }
+
+    /**
+     * Rol Contador: encargado de Cuentas por Cobrar, Contabilidad y Reportes de IVA.
+     */
+    public function esContador(): bool
+    {
+        $nombre = $this->nombreRolNormalizado();
+        return $nombre === 'CONTADOR' || str_contains($nombre, 'CONTADOR');
+    }
+
+    /**
+     * Determina quién tiene acceso al módulo de Cuentas por Cobrar:
+     * Contador, Administrador (1) y Superusuario (4).
+     */
+    public function puedeAccederCxc(): bool
+    {
+        return in_array((int) $this->id_rol, [1, 4], true) || $this->esContador();
+    }
 }
