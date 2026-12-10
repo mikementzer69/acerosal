@@ -133,18 +133,18 @@
                     @forelse($estado['facturas_pendientes'] as $fp)
                         <tr>
                             <td style="font-weight: 700;">
-                                <a href="{{ route('cxc.cuentas.show', $fp->id_cxc) }}" style="color: #1d4ed8; text-decoration: none;">
+                                <a href="{{ route('cxc.cuentas.show', $fp->id_cxc) }}" style="color: #38bdf8; text-decoration: none;">
                                     {{ $fp->numero_documento }}
                                 </a>
                             </td>
-                            <td>{{ $fp->fecha_emision?->format('d/m/Y') }}</td>
-                            <td>{{ $fp->fecha_vencimiento?->format('d/m/Y') }}</td>
-                            <td style="text-align: center; font-weight: 700; color: {{ $fp->dias_mora > 0 ? '#b91c1c' : '#15803d' }};">
+                            <td style="color: #f8fafc;">{{ $fp->fecha_emision?->format('d/m/Y') }}</td>
+                            <td style="color: #ffffff; font-weight: 600;">{{ $fp->fecha_vencimiento?->format('d/m/Y') }}</td>
+                            <td style="text-align: center; font-weight: 700; color: {{ $fp->dias_mora > 0 ? '#f87171' : '#4ade80' }};">
                                 {{ $fp->dias_mora > 0 ? $fp->dias_mora . ' días' : 'Al día' }}
                             </td>
-                            <td style="text-align: right;">${{ number_format($fp->monto_original, 2) }}</td>
-                            <td style="text-align: right; color: #059669;">${{ number_format($fp->monto_abonado + $fp->monto_notas_credito, 2) }}</td>
-                            <td style="text-align: right; font-weight: 800;">${{ number_format($fp->saldo_pendiente, 2) }}</td>
+                            <td style="text-align: right; color: #f8fafc;">${{ number_format($fp->monto_original, 2) }}</td>
+                            <td style="text-align: right; color: #4ade80; font-weight: 600;">${{ number_format($fp->monto_abonado + $fp->monto_notas_credito, 2) }}</td>
+                            <td style="text-align: right; font-weight: 800; color: #fbbf24; font-size: 14px;">${{ number_format($fp->saldo_pendiente, 2) }}</td>
                             <td style="text-align: center;">
                                 <a href="{{ route('cxc.pagos.create', ['id_cxc' => $fp->id_cxc]) }}" class="btn-table" style="background: #059669; color: #fff; padding: 4px 9px; border-radius: 5px; text-decoration: none; font-size: 12px;">
                                     Abonar
@@ -153,7 +153,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="8" style="text-align: center; padding: 18px; color: #15803d; font-weight: 700;">
+                            <td colspan="8" style="text-align: center; padding: 18px; color: #4ade80; font-weight: 700;">
                                 <i class="fa-solid fa-circle-check"></i> El cliente se encuentra solvente (sin facturas pendientes).
                             </td>
                         </tr>
@@ -180,36 +180,36 @@
                     </tr>
                 </thead>
                 <tbody>
-                    <tr style="background: #f1f5f9; font-weight: 700;">
-                        <td>{{ $estado['filtros']['fecha_inicio_fmt'] }}</td>
-                        <td>SALDO ANT.</td>
-                        <td>Saldo acumulado previo al período consultado</td>
-                        <td>---</td>
-                        <td style="text-align: right;">$0.00</td>
-                        <td style="text-align: right;">$0.00</td>
-                        <td style="text-align: right;">${{ number_format($estado['saldo_inicial'], 2) }}</td>
+                    <tr style="font-weight: 700;">
+                        <td style="color: #93c5fd;">{{ $estado['filtros']['fecha_inicio_fmt'] }}</td>
+                        <td style="color: #38bdf8;">SALDO ANT.</td>
+                        <td style="color: #cbd5e1;">Saldo acumulado previo al período consultado</td>
+                        <td style="color: #94a3b8;">---</td>
+                        <td style="text-align: right; color: #94a3b8;">$0.00</td>
+                        <td style="text-align: right; color: #94a3b8;">$0.00</td>
+                        <td style="text-align: right; color: #fbbf24; font-weight: 800;">${{ number_format($estado['saldo_inicial'], 2) }}</td>
                     </tr>
                     @foreach($estado['movimientos'] as $mov)
                         <tr>
-                            <td>{{ $mov['fecha'] }}</td>
+                            <td style="color: #f8fafc;">{{ $mov['fecha'] }}</td>
                             <td style="font-weight: 700;">
                                 @if($mov['id_pago'])
-                                    <a href="{{ route('cxc.pagos.show', $mov['id_pago']) }}" style="color: #059669; text-decoration: none;">{{ $mov['referencia'] }}</a>
+                                    <a href="{{ route('cxc.pagos.show', $mov['id_pago']) }}" style="color: #4ade80; text-decoration: none;">{{ $mov['referencia'] }}</a>
                                 @elseif($mov['id_cxc'])
-                                    <a href="{{ route('cxc.cuentas.show', $mov['id_cxc']) }}" style="color: #1d4ed8; text-decoration: none;">{{ $mov['referencia'] }}</a>
+                                    <a href="{{ route('cxc.cuentas.show', $mov['id_cxc']) }}" style="color: #38bdf8; text-decoration: none;">{{ $mov['referencia'] }}</a>
                                 @else
-                                    {{ $mov['referencia'] }}
+                                    <span style="color: #ffffff;">{{ $mov['referencia'] }}</span>
                                 @endif
                             </td>
-                            <td>{{ $mov['concepto'] }}</td>
-                            <td style="font-size: 12px; color: #64748b;">{{ $mov['usuario'] }}</td>
-                            <td style="text-align: right; color: {{ $mov['cargo'] > 0 ? '#0f172a' : '#94a3b8' }};">
+                            <td style="color: #e2e8f0;">{{ $mov['concepto'] }}</td>
+                            <td style="font-size: 12px; color: #cbd5e1;">{{ $mov['usuario'] }}</td>
+                            <td style="text-align: right; color: {{ $mov['cargo'] > 0 ? '#fbbf24' : '#94a3b8' }}; font-weight: {{ $mov['cargo'] > 0 ? '700' : '400' }};">
                                 ${{ number_format($mov['cargo'], 2) }}
                             </td>
-                            <td style="text-align: right; color: {{ $mov['abono'] > 0 ? '#059669' : '#94a3b8' }}; font-weight: {{ $mov['abono'] > 0 ? '700' : '400' }};">
+                            <td style="text-align: right; color: {{ $mov['abono'] > 0 ? '#4ade80' : '#94a3b8' }}; font-weight: {{ $mov['abono'] > 0 ? '700' : '400' }};">
                                 ${{ number_format($mov['abono'], 2) }}
                             </td>
-                            <td style="text-align: right; font-weight: 800;">${{ number_format($mov['saldo'], 2) }}</td>
+                            <td style="text-align: right; font-weight: 800; color: #ffffff;">${{ number_format($mov['saldo'], 2) }}</td>
                         </tr>
                     @endforeach
                 </tbody>

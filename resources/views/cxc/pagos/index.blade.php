@@ -118,21 +118,21 @@
                 @forelse($reporte['pagos'] as $p)
                     <tr style="{{ $p->estado === 'ANULADO' ? 'opacity: 0.55; text-decoration: line-through;' : '' }}">
                         <td style="font-weight: 800;">
-                            <a href="{{ route('cxc.pagos.show', $p->id_pago) }}" style="color: #1d4ed8; text-decoration: none;">
+                            <a href="{{ route('cxc.pagos.show', $p->id_pago) }}" style="color: #38bdf8; text-decoration: none;">
                                 {{ $p->numero_recibo }}
                             </a>
                         </td>
-                        <td>{{ $p->fecha_pago?->format('d/m/Y') }}</td>
+                        <td style="color: #f8fafc;">{{ $p->fecha_pago?->format('d/m/Y') }}</td>
                         <td>
-                            <strong>{{ $p->cliente?->nombre }}</strong>
-                            <div style="font-size: 11px; color: #64748b;">{{ $p->cliente?->codigo }}</div>
+                            <strong style="color: #ffffff;">{{ $p->cliente?->nombre }}</strong>
+                            <div style="font-size: 11.5px; color: #93c5fd;">{{ $p->cliente?->codigo }}</div>
                         </td>
-                        <td>{{ $p->forma_pago_texto }}</td>
-                        <td>{{ trim(($p->banco ? $p->banco . ' - ' : '') . ($p->referencia ?? '')) ?: '---' }}</td>
-                        <td style="font-size: 12px;">
+                        <td style="color: #e2e8f0;">{{ $p->forma_pago_texto }}</td>
+                        <td style="color: #cbd5e1;">{{ trim(($p->banco ? $p->banco . ' - ' : '') . ($p->referencia ?? '')) ?: '---' }}</td>
+                        <td style="font-size: 12px; color: #e2e8f0;">
                             {{ $p->detalles->map(fn($d) => $d->cuenta?->numero_documento ?: '#'.$d->id_cxc)->implode(', ') }}
                         </td>
-                        <td style="text-align: right; font-weight: 800; color: #059669;">
+                        <td style="text-align: right; font-weight: 800; color: #4ade80; font-size: 14px;">
                             ${{ number_format($p->monto_total, 2) }}
                         </td>
                         <td style="text-align: center;">

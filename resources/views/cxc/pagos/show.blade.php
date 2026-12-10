@@ -102,18 +102,18 @@
                     <tr>
                         <td style="font-weight: 700;">
                             @if($det->cuenta)
-                                <a href="{{ route('cxc.cuentas.show', $det->cuenta->id_cxc) }}" style="color: #1d4ed8; text-decoration: none;">
+                                <a href="{{ route('cxc.cuentas.show', $det->cuenta->id_cxc) }}" style="color: #38bdf8; text-decoration: none;">
                                     {{ $det->cuenta->numero_documento }}
                                 </a>
                             @else
                                 #{{ $det->id_cxc }}
                             @endif
                         </td>
-                        <td>{{ $det->cuenta?->fecha_emision?->format('d/m/Y') }}</td>
-                        <td>{{ $det->tipo_aplicacion }}</td>
-                        <td style="text-align: right;">${{ number_format($det->saldo_anterior, 2) }}</td>
-                        <td style="text-align: right; font-weight: 800; color: #059669;">${{ number_format($det->monto_aplicado, 2) }}</td>
-                        <td style="text-align: right; font-weight: 700;">${{ number_format($det->saldo_posterior, 2) }}</td>
+                        <td style="color: #f8fafc;">{{ $det->cuenta?->fecha_emision?->format('d/m/Y') }}</td>
+                        <td style="color: #e2e8f0;">{{ $det->tipo_aplicacion }}</td>
+                        <td style="text-align: right; color: #f8fafc;">${{ number_format($det->saldo_anterior, 2) }}</td>
+                        <td style="text-align: right; font-weight: 800; color: #4ade80;">${{ number_format($det->monto_aplicado, 2) }}</td>
+                        <td style="text-align: right; font-weight: 700; color: #fbbf24;">${{ number_format($det->saldo_posterior, 2) }}</td>
                     </tr>
                 @endforeach
             </tbody>

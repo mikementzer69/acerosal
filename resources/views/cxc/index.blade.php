@@ -270,31 +270,31 @@
                     @endphp
                     <tr style="{{ $c->estado === 'ANULADA' ? 'opacity: 0.55;' : '' }}">
                         <td>
-                            <a href="{{ route('cxc.cuentas.show', $c->id_cxc) }}" style="font-weight: 700; color: #1d4ed8; text-decoration: none;">
+                            <a href="{{ route('cxc.cuentas.show', $c->id_cxc) }}" style="font-weight: 800; color: #38bdf8; text-decoration: none; font-size: 14px;">
                                 {{ $c->numero_documento }}
                             </a>
-                            <div style="font-size: 11px; color: #64748b;">
+                            <div style="font-size: 11.5px; color: #cbd5e1; margin-top: 2px;">
                                 {{ $c->origen }} {{ $c->dte_numero_control ? '• ' . $c->dte_numero_control : '' }}
                             </div>
                         </td>
                         <td>
-                            <div style="font-weight: 700; color: #0f172a;">
+                            <div style="font-weight: 700; color: #ffffff; font-size: 13.5px;">
                                 {{ $c->cliente?->nombre ?? 'Cliente #' . $c->id_cliente }}
                             </div>
-                            <div style="font-size: 11.5px; color: #64748b;">
+                            <div style="font-size: 12px; color: #93c5fd; margin-top: 2px;">
                                 {{ $c->cliente?->codigo ?? '' }}
                                 @if($c->vendedor)
-                                    &nbsp;|&nbsp; <i class="fa-solid fa-user-tag"></i> {{ trim($c->vendedor->nombre . ' ' . $c->vendedor->apellidos) }}
+                                    &nbsp;|&nbsp; <span style="color: #cbd5e1;"><i class="fa-solid fa-user-tag"></i> {{ trim($c->vendedor->nombre . ' ' . $c->vendedor->apellidos) }}</span>
                                 @endif
                             </div>
                         </td>
-                        <td>{{ $c->fecha_emision?->format('d/m/Y') }}</td>
-                        <td style="font-weight: 600;">{{ $c->fecha_vencimiento?->format('d/m/Y') }}</td>
+                        <td style="color: #f1f5f9;">{{ $c->fecha_emision?->format('d/m/Y') }}</td>
+                        <td style="font-weight: 700; color: #ffffff;">{{ $c->fecha_vencimiento?->format('d/m/Y') }}</td>
                         <td style="text-align: center;">
                             @if($c->estado === 'PAGADA')
                                 <span class="badge-mora-ok">Liquidada</span>
                             @elseif($c->estado === 'ANULADA')
-                                <span style="font-size: 11px; color: #64748b;">Anulada</span>
+                                <span style="font-size: 11px; color: #cbd5e1;">Anulada</span>
                             @elseif($mora > 30)
                                 <span class="badge-mora-danger"><i class="fa-solid fa-circle-exclamation"></i> {{ $mora }} días mora</span>
                             @elseif($mora > 0)
@@ -303,9 +303,9 @@
                                 <span class="badge-mora-ok">Al día ({{ $c->dias_credito }}d)</span>
                             @endif
                         </td>
-                        <td style="text-align: right;">${{ number_format($c->monto_original, 2) }}</td>
-                        <td style="text-align: right; color: #059669;">${{ number_format($abonadoTotal, 2) }}</td>
-                        <td style="text-align: right; font-weight: 800; color: {{ $c->saldo_pendiente > 0 ? ($mora > 0 ? '#b91c1c' : '#0f172a') : '#15803d' }};">
+                        <td style="text-align: right; color: #f8fafc; font-weight: 600;">${{ number_format($c->monto_original, 2) }}</td>
+                        <td style="text-align: right; color: #4ade80; font-weight: 700;">${{ number_format($abonadoTotal, 2) }}</td>
+                        <td style="text-align: right; font-weight: 800; font-size: 14px; color: {{ $c->saldo_pendiente > 0 ? ($mora > 0 ? '#f87171' : '#fbbf24') : '#4ade80' }};">
                             ${{ number_format($c->saldo_pendiente, 2) }}
                         </td>
                         <td style="text-align: center;">

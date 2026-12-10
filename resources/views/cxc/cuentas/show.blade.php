@@ -128,19 +128,19 @@
                     <tr style="{{ $p && $p->estado === 'ANULADO' ? 'opacity: 0.5; text-decoration: line-through;' : '' }}">
                         <td style="font-weight: 700;">
                             @if($p)
-                                <a href="{{ route('cxc.pagos.show', $p->id_pago) }}" style="color: #1d4ed8; text-decoration: none;">
+                                <a href="{{ route('cxc.pagos.show', $p->id_pago) }}" style="color: #38bdf8; text-decoration: none;">
                                     {{ $p->numero_recibo }}
                                 </a>
                             @endif
                         </td>
-                        <td>{{ $p?->fecha_pago?->format('d/m/Y') }}</td>
-                        <td>{{ $det->tipo_aplicacion }}</td>
-                        <td>{{ $p?->forma_pago_texto }}</td>
-                        <td>{{ trim(($p->banco ?? '') . ' ' . ($p->referencia ?? '')) ?: '---' }}</td>
-                        <td style="text-align: right;">${{ number_format($det->saldo_anterior, 2) }}</td>
-                        <td style="text-align: right; font-weight: 700; color: #059669;">${{ number_format($det->monto_aplicado, 2) }}</td>
-                        <td style="text-align: right;">${{ number_format($det->saldo_posterior, 2) }}</td>
-                        <td style="text-align: center;">{{ $p?->estado }}</td>
+                        <td style="color: #f8fafc;">{{ $p?->fecha_pago?->format('d/m/Y') }}</td>
+                        <td style="color: #e2e8f0;">{{ $det->tipo_aplicacion }}</td>
+                        <td style="color: #e2e8f0;">{{ $p?->forma_pago_texto }}</td>
+                        <td style="color: #cbd5e1;">{{ trim(($p->banco ?? '') . ' ' . ($p->referencia ?? '')) ?: '---' }}</td>
+                        <td style="text-align: right; color: #f8fafc;">${{ number_format($det->saldo_anterior, 2) }}</td>
+                        <td style="text-align: right; font-weight: 700; color: #4ade80;">${{ number_format($det->monto_aplicado, 2) }}</td>
+                        <td style="text-align: right; color: #fbbf24; font-weight: 700;">${{ number_format($det->saldo_posterior, 2) }}</td>
+                        <td style="text-align: center; color: #ffffff;">{{ $p?->estado }}</td>
                         <td style="text-align: center;">
                             @if($p)
                                 <a href="{{ route('cxc.pagos.recibo_pdf', $p->id_pago) }}" class="btn-table" style="background: #dc2626; color: #fff; padding: 4px 8px; border-radius: 5px; text-decoration: none;" title="Descargar Recibo PDF">
