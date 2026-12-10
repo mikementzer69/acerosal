@@ -171,7 +171,8 @@ class CxcController extends Controller
             $this->idEmpresa(),
             $fechaInicio,
             $fechaFin,
-            $this->idUsuario()
+            $this->idUsuario(),
+            $request->boolean('incluir_pendientes')
         );
 
         if (!$res['ok']) {

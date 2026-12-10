@@ -135,6 +135,12 @@
                 <label style="color: #1e3a8a !important;">Hasta Fecha DTE:</label>
                 <input type="date" name="sync_fin" value="{{ now()->toDateString() }}" class="search-input" required>
             </div>
+            <div style="display: flex; align-items: center; gap: 6px; padding-bottom: 8px;">
+                <input type="checkbox" name="incluir_pendientes" id="chkSyncPendientes" value="1">
+                <label for="chkSyncPendientes" style="color: #1e3a8a !important; margin: 0 !important; cursor: pointer; font-size: 12.5px;">
+                    Incluir DTE en estado PENDIENTE (Pruebas)
+                </label>
+            </div>
             <button type="submit" class="btn-primary" style="background: #1d4ed8;">
                 <i class="fa-solid fa-cloud-arrow-down"></i> Importar Ventas a Crédito y Notas de Crédito DTE
             </button>
