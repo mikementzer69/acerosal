@@ -120,7 +120,15 @@
                             @endif
                         </td>
 
-                        <td class="erp-actions-cell">
+                        <td class="erp-actions-cell" style="white-space: nowrap;">
+                            {{-- ESTADO DE CUENTA CXC --}}
+                            <a href="{{ route('cxc.reportes.estado_cuenta', $cliente->id_cliente) }}"
+                               class="btn-table"
+                               style="background: #0284c7; color: #fff;"
+                               title="Estado de Cuenta CxC">
+                                <i class="fa-solid fa-file-invoice-dollar"></i>
+                            </a>
+
                             {{-- EDITAR --}}
                             <a href="{{ route('clientes.edit', $cliente->id_cliente) }}"
                                class="btn-table btn-edit" title="Editar">

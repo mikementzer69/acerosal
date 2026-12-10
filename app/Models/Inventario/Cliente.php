@@ -36,4 +36,19 @@ class Cliente extends Model
         'notas',
         'estado'            // ACTIVO, INACTIVO
     ];
+
+    public function cuentasPorCobrar()
+    {
+        return $this->hasMany(\App\Models\Cxc\CxcCuenta::class, 'id_cliente', 'id_cliente');
+    }
+
+    public function pagosCxc()
+    {
+        return $this->hasMany(\App\Models\Cxc\CxcPago::class, 'id_cliente', 'id_cliente');
+    }
+
+    public function movimientosCxc()
+    {
+        return $this->hasMany(\App\Models\Cxc\CxcMovimiento::class, 'id_cliente', 'id_cliente');
+    }
 }

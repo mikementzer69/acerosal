@@ -1,0 +1,1327 @@
+<?php
+
+namespace App\Services\Cxc;
+
+use App\Models\Cxc\CxcCuenta;
+use App\Models\Cxc\CxcMovimiento;
+use App\Models\Cxc\CxcPago;
+use App\Models\Cxc\CxcPagoDetalle;
+use App\Models\Inventario\Cliente;
+use App\Models\Inventario\Empresa;
+use App\Models\Inventario\OrdenDespacho;
+use App\Services\DteClientService;
+use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+
+class CxcService
+{
+    protected DteClientService $dteClient;
+
+    public function __construct(DteClientService $dteClient)
+    {
+        $this->dteClient = $dteClient;
+    }
+
+    /**
+     * Obtiene el saldo pendiente total actual de un cliente en una empresa.
+     */
+    public function obtenerSaldoCliente(int $idCliente, int $idEmpresa): float
+    {
+        $saldo = CxcCuenta::where('id_empresa', $idEmpresa)
+            ->where('id_cliente', $idCliente)
+            ->whereNotIn('estado', ['ANULADA', 'PAGADA'])
+            ->sum('saldo_pendiente');
+
+        return round((float) $saldo, 2);
+    }
+
+    /**
+     * Genera el siguiente correlativo de Recibo de Cobro por empresa (ej. REC-000001).
+     */
+    public function generarSiguienteNumeroRecibo(int $idEmpresa): string
+    {
+        $maxNum = (int) (DB::table('cxc_pagos')
+            ->where('id_empresa', $idEmpresa)
+            ->where('numero_recibo', 'LIKE', 'REC-%')
+            ->select(DB::raw('MAX(CAST(SUBSTRING(numero_recibo, 5) AS UNSIGNED)) as max_num'))
+            ->value('max_num') ?? 0);
+
+        $siguiente = $maxNum + 1;
+        $recibo = 'REC-' . str_pad((string) $siguiente, 6, '0', STR_PAD_LEFT);
+
+        while (DB::table('cxc_pagos')->where('id_empresa', $idEmpresa)->where('numero_recibo', $recibo)->exists()) {
+            $siguiente++;
+            $recibo = 'REC-' . str_pad((string) $siguiente, 6, '0', STR_PAD_LEFT);
+        }
+
+        return $recibo;
+    }
+
+    /**
+     * Genera correlativo sugerido para documentos de Saldo Inicial o Manuales.
+     */
+    public function generarSiguienteDocumentoManual(int $idEmpresa, string $prefijo = 'INI'): string
+    {
+        $prefijo = strtoupper(trim($prefijo)) ?: 'INI';
+        $patron = $prefijo . '-%';
+
+        $maxNum = (int) (DB::table('cxc_cuentas')
+            ->where('id_empresa', $idEmpresa)
+            ->where('numero_documento', 'LIKE', $patron)
+            ->select(DB::raw('MAX(CAST(SUBSTRING(numero_documento, ' . (strlen($prefijo) + 2) . ') AS UNSIGNED)) as max_num'))
+            ->value('max_num') ?? 0);
+
+        $siguiente = $maxNum + 1;
+        return $prefijo . '-' . str_pad((string) $siguiente, 5, '0', STR_PAD_LEFT);
+    }
+
+    /**
+     * Sincroniza desde el microservicio de Facturación Electrónica (DTE) todos los documentos
+     * emitidos A Crédito (condicion_operacion = 2), Notas de Crédito (05) e Invalidaciones.
+     */
+    public function sincronizarDesdeDte(
+        int $idEmpresa,
+        string $fechaInicio,
+        string $fechaFin,
+        ?int $idUsuario = null
+    ): array {
+        $resultado = [
+            'ok'                => false,
+            'fuente'            => 'DTE_API',
+            'nuevos_cargos'     => 0,
+            'notas_credito'     => 0,
+            'anulados'          => 0,
+            'omitidos_sin_cli'  => 0,
+            'ya_existentes'     => 0,
+            'alertas'           => [],
+            'mensaje'           => '',
+        ];
+
+        $respuesta = $this->dteClient->obtenerVentasDiarias([
+            'fecha_inicio'     => $fechaInicio,
+            'fecha_fin'        => $fechaFin,
+            'id_empresa'       => $idEmpresa,
+            'incluir_anulados' => 1,
+        ]);
+
+        if (empty($respuesta['success'])) {
+            $resultado['mensaje'] = $respuesta['message']
+                ?? 'No se pudo conectar con el servicio de Facturación Electrónica (DTE).';
+            return $resultado;
+        }
+
+        $rawDocs = $respuesta['data'] ?? [];
+        $resultado['ok'] = true;
+
+        if (empty($rawDocs)) {
+            $resultado['mensaje'] = 'Conexión exitosa con DTE: no se encontraron documentos en el rango seleccionado.';
+            return $resultado;
+        }
+
+        // Pre-cargar órdenes de despacho y catálogo de clientes para cruce rápido sin N+1
+        $todosClientes = Cliente::where('estado', '!=', 'ELIMINADO')->get();
+        $clientesPorId = $todosClientes->keyBy('id_cliente');
+        $clientesPorNrc = [];
+        $clientesPorDoc = [];
+
+        foreach ($todosClientes as $cli) {
+            $nrcLimpio = preg_replace('/[^A-Za-z0-9]/', '', (string) ($cli->nrc ?? ''));
+            if ($nrcLimpio !== '') {
+                $clientesPorNrc[$nrcLimpio] = $cli;
+            }
+            foreach ([$cli->nit, $cli->documento, $cli->dui, $cli->nite] as $docVal) {
+                $docLimpio = preg_replace('/[^A-Za-z0-9]/', '', (string) ($docVal ?? ''));
+                if ($docLimpio !== '') {
+                    $clientesPorDoc[$docLimpio] = $cli;
+                }
+            }
+        }
+
+        $idsOrden = [];
+        $uuids = [];
+        foreach ($rawDocs as $d) {
+            if (!empty($d['id_orden_despacho'])) {
+                $idsOrden[] = (int) $d['id_orden_despacho'];
+            }
+            if (!empty($d['codigo_generacion'])) {
+                $uuids[] = strtoupper(trim((string) $d['codigo_generacion']));
+            }
+        }
+
+        $tieneColUuid = Schema::hasColumn('ordenes_despacho', 'dte_codigo_generacion');
+        $ordenes = collect();
+        if (!empty($idsOrden) || ($tieneColUuid && !empty($uuids))) {
+            $ordenes = OrdenDespacho::where('id_empresa', $idEmpresa)
+                ->where(function ($q) use ($idsOrden, $uuids, $tieneColUuid) {
+                    if (!empty($idsOrden)) {
+                        $q->whereIn('id_orden_despacho', array_unique($idsOrden));
+                    }
+                    if ($tieneColUuid && !empty($uuids)) {
+                        $q->orWhereIn('dte_codigo_generacion', array_unique($uuids));
+                    }
+                })
+                ->get();
+        }
+        $ordenesPorId = $ordenes->keyBy('id_orden_despacho');
+        $ordenesPorUuid = [];
+        if ($tieneColUuid) {
+            foreach ($ordenes as $o) {
+                if (!empty($o->dte_codigo_generacion)) {
+                    $ordenesPorUuid[strtoupper(trim($o->dte_codigo_generacion))] = $o;
+                }
+            }
+        }
+
+        // Separar: primero procesamos cargos e invalidaciones, luego Notas de Crédito (05)
+        $docsCargos = [];
+        $docsNotasCredito = [];
+        foreach ($rawDocs as $doc) {
+            $tipo = str_pad((string) ($doc['tipo_dte'] ?? '01'), 2, '0', STR_PAD_LEFT);
+            if ($tipo === '05') {
+                $docsNotasCredito[] = $doc;
+            } else {
+                $docsCargos[] = $doc;
+            }
+        }
+
+        // 1. Procesar facturas/CCF/ND/FEX a crédito e invalidaciones
+        foreach ($docsCargos as $doc) {
+            $tipoDte = str_pad((string) ($doc['tipo_dte'] ?? '01'), 2, '0', STR_PAD_LEFT);
+            if (!in_array($tipoDte, ['01', '03', '06', '11'], true)) {
+                continue;
+            }
+
+            $uuid = strtoupper(trim((string) ($doc['codigo_generacion'] ?? '')));
+            $control = trim((string) ($doc['numero_control'] ?? ''));
+            $invalidado = !empty($doc['invalidado']);
+            $condicionOp = (int) ($doc['condicion_operacion'] ?? 1);
+
+            // Buscar si ya existe en cxc_cuentas
+            $existente = CxcCuenta::where('id_empresa', $idEmpresa)
+                ->where(function ($q) use ($uuid, $control) {
+                    if ($uuid !== '') {
+                        $q->where('dte_codigo_generacion', $uuid);
+                    }
+                    if ($control !== '') {
+                        $uuid !== ''
+                            ? $q->orWhere('dte_numero_control', $control)
+                            : $q->where('dte_numero_control', $control);
+                    }
+                })
+                ->first();
+
+            // Si el documento fue invalidado en Hacienda y ya existía en CxC
+            if ($invalidado) {
+                if ($existente && $existente->estado !== 'ANULADA') {
+                    if ((float) $existente->monto_abonado > 0.004) {
+                        $resultado['alertas'][] = "El documento {$existente->numero_documento} figura INVALIDADO en DTE pero ya tiene abonos aplicados (\${$existente->monto_abonado}). Anule primero su recibo para revertirlo.";
+                    } else {
+                        DB::transaction(function () use ($existente, $idEmpresa, $idUsuario) {
+                            $saldoRevertido = round((float) $existente->saldo_pendiente, 2);
+                            $existente->update([
+                                'saldo_pendiente'  => 0.00,
+                                'estado'           => 'ANULADA',
+                                'anulado_por'      => $idUsuario,
+                                'motivo_anulacion' => 'Invalidación detectada automáticamente desde DTE.',
+                                'anulado_at'       => now(),
+                            ]);
+
+                            if ($saldoRevertido > 0) {
+                                $nuevoSaldoCli = $this->obtenerSaldoCliente((int) $existente->id_cliente, $idEmpresa);
+                                CxcMovimiento::create([
+                                    'id_empresa'      => $idEmpresa,
+                                    'id_cliente'      => $existente->id_cliente,
+                                    'id_cxc'          => $existente->id_cxc,
+                                    'fecha'           => now()->toDateString(),
+                                    'tipo_movimiento' => 'ANULACION_CARGO',
+                                    'referencia'      => $existente->numero_documento,
+                                    'cargo'           => 0.00,
+                                    'abono'           => $saldoRevertido,
+                                    'saldo_acumulado' => $nuevoSaldoCli,
+                                    'concepto'        => "Baja automática por invalidación DTE ({$existente->dte_numero_control})",
+                                    'id_usuario'      => $idUsuario,
+                                ]);
+                            }
+                        });
+                        $resultado['anulados']++;
+                    }
+                }
+                continue;
+            }
+
+            // Solo importamos documentos con condicion_operacion = 2 (A Crédito)
+            if ($condicionOp !== 2) {
+                continue;
+            }
+
+            if ($existente) {
+                $resultado['ya_existentes']++;
+                continue;
+            }
+
+            // Resolver orden y cliente
+            $orden = null;
+            if (!empty($doc['id_orden_despacho']) && $ordenesPorId->has((int) $doc['id_orden_despacho'])) {
+                $orden = $ordenesPorId->get((int) $doc['id_orden_despacho']);
+            } elseif ($uuid !== '' && isset($ordenesPorUuid[$uuid])) {
+                $orden = $ordenesPorUuid[$uuid];
+            }
+
+            $cliente = $this->resolverClienteDesdeDte($doc, $orden, $clientesPorId, $clientesPorNrc, $clientesPorDoc);
+            if (!$cliente) {
+                $resultado['omitidos_sin_cli']++;
+                $nomRef = trim((string) ($doc['cliente_nombre'] ?? 'Desconocido'));
+                $resultado['alertas'][] = "DTE {$control} ({$nomRef}) omitido: no se encontró coincidencia en el catálogo de Clientes.";
+                continue;
+            }
+
+            $totalPagar = round((float) ($doc['total_pagar'] ?? 0), 2);
+            if ($totalPagar <= 0) {
+                continue;
+            }
+
+            $totalGravado = round((float) ($doc['total_gravado'] ?? 0) + (float) ($doc['total_exento'] ?? 0) + (float) ($doc['total_no_sujeto'] ?? 0), 2);
+            $totalIva = round((float) ($doc['total_iva'] ?? 0), 2);
+            $percRet = round((float) ($doc['percepcion_iva'] ?? 0) - (float) ($doc['retencion_iva'] ?? 0), 2);
+
+            $fechaEmision = Carbon::parse($doc['fecha_emision'])->startOfDay();
+            $diasCredDte = (int) ($doc['plazo_credito'] ?? $doc['dias_credito'] ?? 0);
+            $diasCredito = $diasCredDte > 0 ? $diasCredDte : max(0, (int) ($cliente->dias_credito ?? 0));
+            $fechaVenc = !empty($doc['fecha_vencimiento'])
+                ? Carbon::parse($doc['fecha_vencimiento'])->startOfDay()
+                : $fechaEmision->copy()->addDays($diasCredito);
+
+            $docCorto = $this->formatearDocumentoCorto($tipoDte, $control);
+            $idVendedor = $orden?->id_usuario ?? null;
+
+            DB::transaction(function () use (
+                $idEmpresa,
+                $cliente,
+                $idVendedor,
+                $orden,
+                $tipoDte,
+                $docCorto,
+                $control,
+                $uuid,
+                $fechaEmision,
+                $diasCredito,
+                $fechaVenc,
+                $totalGravado,
+                $totalIva,
+                $percRet,
+                $totalPagar,
+                $idUsuario
+            ) {
+                $cuenta = CxcCuenta::create([
+                    'id_empresa'            => $idEmpresa,
+                    'id_cliente'            => $cliente->id_cliente,
+                    'id_vendedor'           => $idVendedor,
+                    'id_orden_despacho'     => $orden?->id_orden_despacho,
+                    'origen'                => 'DTE',
+                    'tipo_dte'              => $tipoDte,
+                    'numero_documento'      => $docCorto,
+                    'dte_numero_control'    => $control ?: null,
+                    'dte_codigo_generacion' => $uuid ?: null,
+                    'fecha_emision'         => $fechaEmision->toDateString(),
+                    'dias_credito'          => $diasCredito,
+                    'fecha_vencimiento'     => $fechaVenc->toDateString(),
+                    'monto_gravado'         => $totalGravado,
+                    'monto_iva'             => $totalIva,
+                    'monto_perc_ret'        => $percRet,
+                    'monto_original'        => $totalPagar,
+                    'monto_abonado'         => 0.00,
+                    'monto_notas_credito'   => 0.00,
+                    'saldo_pendiente'       => $totalPagar,
+                    'estado'                => 'PENDIENTE',
+                    'observaciones'         => $orden ? "Sincronizado desde DTE — Orden #{$orden->numero_orden}" : 'Sincronizado desde Facturación Electrónica (DTE)',
+                    'creado_por'            => $idUsuario,
+                ]);
+
+                $nuevoSaldoCli = $this->obtenerSaldoCliente((int) $cliente->id_cliente, $idEmpresa);
+
+                CxcMovimiento::create([
+                    'id_empresa'      => $idEmpresa,
+                    'id_cliente'      => $cliente->id_cliente,
+                    'id_cxc'          => $cuenta->id_cxc,
+                    'fecha'           => $fechaEmision->toDateString(),
+                    'tipo_movimiento' => 'CARGO_DTE',
+                    'referencia'      => $docCorto,
+                    'cargo'           => $totalPagar,
+                    'abono'           => 0.00,
+                    'saldo_acumulado' => $nuevoSaldoCli,
+                    'concepto'        => "Venta a crédito {$docCorto}" . ($control ? " ({$control})" : ''),
+                    'id_usuario'      => $idUsuario,
+                ]);
+            });
+
+            $resultado['nuevos_cargos']++;
+        }
+
+        // 2. Procesar Notas de Crédito (05) válidas vinculadas a facturas a crédito
+        foreach ($docsNotasCredito as $nc) {
+            if (!empty($nc['invalidado'])) {
+                continue;
+            }
+            $ncUuid = strtoupper(trim((string) ($nc['codigo_generacion'] ?? '')));
+            $ncControl = trim((string) ($nc['numero_control'] ?? ''));
+            $montoNc = round(abs((float) ($nc['total_pagar'] ?? 0)), 2);
+
+            if ($ncUuid === '' || $montoNc <= 0) {
+                continue;
+            }
+
+            // Verificar idempotencia (que no se haya aplicado antes)
+            $yaAplicada = CxcMovimiento::where('id_empresa', $idEmpresa)
+                ->where('dte_referencia_uuid', $ncUuid)
+                ->exists();
+            if ($yaAplicada) {
+                continue;
+            }
+
+            // Localizar cuenta destino por documento relacionado o por id_orden_despacho
+            $refRel = strtoupper(trim((string) (
+                $nc['documento_relacionado_uuid']
+                ?? $nc['codigo_generacion_relacionado']
+                ?? $nc['numero_documento_relacionado']
+                ?? ''
+            )));
+
+            $cuentaDestino = null;
+            if ($refRel !== '') {
+                $cuentaDestino = CxcCuenta::where('id_empresa', $idEmpresa)
+                    ->whereNotIn('estado', ['ANULADA', 'PAGADA'])
+                    ->where(function ($q) use ($refRel) {
+                        $q->where('dte_codigo_generacion', $refRel)
+                          ->orWhere('dte_numero_control', $refRel);
+                    })
+                    ->first();
+            }
+            if (!$cuentaDestino && !empty($nc['id_orden_despacho'])) {
+                $cuentaDestino = CxcCuenta::where('id_empresa', $idEmpresa)
+                    ->where('id_orden_despacho', (int) $nc['id_orden_despacho'])
+                    ->whereNotIn('estado', ['ANULADA', 'PAGADA'])
+                    ->first();
+            }
+
+            if ($cuentaDestino && (float) $cuentaDestino->saldo_pendiente > 0.004) {
+                DB::transaction(function () use ($cuentaDestino, $nc, $ncUuid, $ncControl, $montoNc, $idEmpresa, $idUsuario) {
+                    $cuentaLock = CxcCuenta::where('id_cxc', $cuentaDestino->id_cxc)->lockForUpdate()->first();
+                    if (!$cuentaLock || (float) $cuentaLock->saldo_pendiente <= 0.004) {
+                        return;
+                    }
+
+                    $aplicar = min((float) $cuentaLock->saldo_pendiente, $montoNc);
+                    $nuevoNc = round((float) $cuentaLock->monto_notas_credito + $aplicar, 2);
+                    $nuevoSaldo = max(0.00, round((float) $cuentaLock->saldo_pendiente - $aplicar, 2));
+                    $nuevoEstado = $nuevoSaldo <= 0.004 ? 'PAGADA' : 'PARCIAL';
+
+                    $cuentaLock->update([
+                        'monto_notas_credito' => $nuevoNc,
+                        'saldo_pendiente'     => $nuevoSaldo,
+                        'estado'              => $nuevoEstado,
+                    ]);
+
+                    $ncCorto = $this->formatearDocumentoCorto('05', $ncControl);
+                    $fechaNc = !empty($nc['fecha_emision'])
+                        ? Carbon::parse($nc['fecha_emision'])->toDateString()
+                        : now()->toDateString();
+
+                    $nuevoSaldoCli = $this->obtenerSaldoCliente((int) $cuentaLock->id_cliente, $idEmpresa);
+
+                    CxcMovimiento::create([
+                        'id_empresa'          => $idEmpresa,
+                        'id_cliente'          => $cuentaLock->id_cliente,
+                        'id_cxc'              => $cuentaLock->id_cxc,
+                        'fecha'               => $fechaNc,
+                        'tipo_movimiento'     => 'NOTA_CREDITO',
+                        'referencia'          => $ncCorto,
+                        'dte_referencia_uuid' => $ncUuid,
+                        'cargo'               => 0.00,
+                        'abono'               => $aplicar,
+                        'saldo_acumulado'     => $nuevoSaldoCli,
+                        'concepto'            => "Nota de Crédito {$ncCorto} aplicada a {$cuentaLock->numero_documento}",
+                        'id_usuario'          => $idUsuario,
+                    ]);
+                });
+
+                $resultado['notas_credito']++;
+            }
+        }
+
+        $resultado['mensaje'] = sprintf(
+            'Sincronización DTE completada: %d nuevos documentos a crédito, %d notas de crédito aplicadas, %d anulaciones procesadas (%d ya estaban registrados).',
+            $resultado['nuevos_cargos'],
+            $resultado['notas_credito'],
+            $resultado['anulados'],
+            $resultado['ya_existentes']
+        );
+
+        return $resultado;
+    }
+
+    /**
+     * Registra un Saldo Inicial Histórico o un Cargo Manual directamente en la cartera del cliente.
+     */
+    public function registrarCargoManual(array $data, int $idEmpresa, ?int $idUsuario = null): CxcCuenta
+    {
+        return DB::transaction(function () use ($data, $idEmpresa, $idUsuario) {
+            $cliente = Cliente::findOrFail((int) $data['id_cliente']);
+
+            $origen = in_array(($data['origen'] ?? 'SALDO_INICIAL'), ['SALDO_INICIAL', 'MANUAL', 'ORDEN_LOCAL'], true)
+                ? $data['origen']
+                : 'SALDO_INICIAL';
+
+            $tipoDte = trim((string) ($data['tipo_dte'] ?? ($origen === 'SALDO_INICIAL' ? 'INI' : '03')));
+            $numeroDoc = trim((string) ($data['numero_documento'] ?? ''));
+            if ($numeroDoc === '') {
+                $numeroDoc = $this->generarSiguienteDocumentoManual($idEmpresa, $origen === 'SALDO_INICIAL' ? 'INI' : 'CAR');
+            }
+
+            $fechaEmision = Carbon::parse($data['fecha_emision'])->startOfDay();
+            $diasCredito = isset($data['dias_credito']) && $data['dias_credito'] !== ''
+                ? max(0, (int) $data['dias_credito'])
+                : max(0, (int) ($cliente->dias_credito ?? 0));
+
+            $fechaVenc = !empty($data['fecha_vencimiento'])
+                ? Carbon::parse($data['fecha_vencimiento'])->startOfDay()
+                : $fechaEmision->copy()->addDays($diasCredito);
+
+            $montoOriginal = round((float) $data['monto_original'], 2);
+            $saldoInicialPendiente = isset($data['saldo_pendiente']) && $data['saldo_pendiente'] !== '' && $data['saldo_pendiente'] !== null
+                ? round((float) $data['saldo_pendiente'], 2)
+                : $montoOriginal;
+
+            if ($saldoInicialPendiente > $montoOriginal) {
+                $saldoInicialPendiente = $montoOriginal;
+            }
+
+            $abonadoPrevio = round(max(0.00, $montoOriginal - $saldoInicialPendiente), 2);
+            $estado = $saldoInicialPendiente <= 0.004
+                ? 'PAGADA'
+                : ($abonadoPrevio > 0.004 ? 'PARCIAL' : 'PENDIENTE');
+
+            $montoGravado = round($montoOriginal / 1.13, 2);
+            $montoIva = ($tipoDte === '03' || $tipoDte === '06') ? round($montoOriginal - $montoGravado, 2) : 0.00;
+
+            $cuenta = CxcCuenta::create([
+                'id_empresa'          => $idEmpresa,
+                'id_cliente'          => $cliente->id_cliente,
+                'id_vendedor'         => !empty($data['id_vendedor']) ? (int) $data['id_vendedor'] : null,
+                'id_orden_despacho'   => !empty($data['id_orden_despacho']) ? (int) $data['id_orden_despacho'] : null,
+                'origen'              => $origen,
+                'tipo_dte'            => $tipoDte,
+                'numero_documento'    => $numeroDoc,
+                'dte_numero_control'  => !empty($data['dte_numero_control']) ? trim((string) $data['dte_numero_control']) : null,
+                'fecha_emision'       => $fechaEmision->toDateString(),
+                'dias_credito'        => $diasCredito,
+                'fecha_vencimiento'   => $fechaVenc->toDateString(),
+                'monto_gravado'       => $montoGravado,
+                'monto_iva'           => $montoIva,
+                'monto_perc_ret'      => 0.00,
+                'monto_original'      => $montoOriginal,
+                'monto_abonado'       => $abonadoPrevio,
+                'monto_notas_credito' => 0.00,
+                'saldo_pendiente'     => $saldoInicialPendiente,
+                'estado'              => $estado,
+                'observaciones'       => !empty($data['observaciones']) ? trim((string) $data['observaciones']) : null,
+                'creado_por'          => $idUsuario,
+            ]);
+
+            $nuevoSaldoCli = $this->obtenerSaldoCliente((int) $cliente->id_cliente, $idEmpresa);
+            $tipoMov = $origen === 'SALDO_INICIAL' ? 'SALDO_INICIAL' : 'CARGO_MANUAL';
+
+            CxcMovimiento::create([
+                'id_empresa'      => $idEmpresa,
+                'id_cliente'      => $cliente->id_cliente,
+                'id_cxc'          => $cuenta->id_cxc,
+                'fecha'           => $fechaEmision->toDateString(),
+                'tipo_movimiento' => $tipoMov,
+                'referencia'      => $numeroDoc,
+                'cargo'           => $saldoInicialPendiente,
+                'abono'           => 0.00,
+                'saldo_acumulado' => $nuevoSaldoCli,
+                'concepto'        => ($origen === 'SALDO_INICIAL' ? "Saldo inicial documento {$numeroDoc}" : "Cargo a crédito {$numeroDoc}")
+                    . (!empty($data['observaciones']) ? ' — ' . trim((string) $data['observaciones']) : ''),
+                'id_usuario'      => $idUsuario,
+            ]);
+
+            return $cuenta;
+        });
+    }
+
+    /**
+     * Registra un Recibo de Cobro aplicable a una o múltiples facturas del cliente con bloqueo transaccional.
+     *
+     * @param array $cabecera ['id_cliente', 'fecha_pago', 'forma_pago', 'banco', 'referencia', 'observaciones', 'numero_recibo'?]
+     * @param array $aplicaciones [['id_cxc' => int, 'monto_aplicado' => float, 'tipo_aplicacion' => string], ...]
+     */
+    public function registrarPago(
+        array $cabecera,
+        array $aplicaciones,
+        int $idEmpresa,
+        ?int $idUsuario = null
+    ): CxcPago {
+        return DB::transaction(function () use ($cabecera, $aplicaciones, $idEmpresa, $idUsuario) {
+            $idCliente = (int) $cabecera['id_cliente'];
+            $cliente = Cliente::findOrFail($idCliente);
+
+            $lineasLimpias = [];
+            foreach ($aplicaciones as $ap) {
+                $monto = round((float) ($ap['monto_aplicado'] ?? 0), 2);
+                $idCxc = (int) ($ap['id_cxc'] ?? 0);
+                if ($idCxc > 0 && $monto > 0.004) {
+                    $tipoAp = in_array(($ap['tipo_aplicacion'] ?? 'ABONO'), ['ABONO', 'RETENCION_1_IVA', 'DESCUENTO'], true)
+                        ? $ap['tipo_aplicacion']
+                        : 'ABONO';
+                    $lineasLimpias[] = [
+                        'id_cxc'          => $idCxc,
+                        'monto_aplicado'  => $monto,
+                        'tipo_aplicacion' => $tipoAp,
+                    ];
+                }
+            }
+
+            if (empty($lineasLimpias)) {
+                throw new \InvalidArgumentException('Debe ingresar al menos un monto de abono mayor a $0.00 en alguna factura.');
+            }
+
+            $numeroRecibo = trim((string) ($cabecera['numero_recibo'] ?? ''));
+            if (
+                $numeroRecibo === ''
+                || DB::table('cxc_pagos')->where('id_empresa', $idEmpresa)->where('numero_recibo', $numeroRecibo)->lockForUpdate()->exists()
+            ) {
+                $numeroRecibo = $this->generarSiguienteNumeroRecibo($idEmpresa);
+            }
+
+            $fechaPago = Carbon::parse($cabecera['fecha_pago'])->toDateString();
+            $formaPago = str_pad((string) ($cabecera['forma_pago'] ?? '01'), 2, '0', STR_PAD_LEFT);
+
+            // Bloquear cuentas involucradas en orden ascendente de ID para evitar deadlocks
+            $idsCuentas = array_values(array_unique(array_column($lineasLimpias, 'id_cxc')));
+            sort($idsCuentas);
+
+            $cuentasLock = CxcCuenta::where('id_empresa', $idEmpresa)
+                ->whereIn('id_cxc', $idsCuentas)
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('id_cxc');
+
+            $montoTotalRecibo = 0.00;
+            foreach ($lineasLimpias as $linea) {
+                $cuenta = $cuentasLock->get($linea['id_cxc']);
+                if (!$cuenta) {
+                    throw new \RuntimeException("La factura seleccionada (ID #{$linea['id_cxc']}) no existe en esta empresa.");
+                }
+                if ((int) $cuenta->id_cliente !== $idCliente) {
+                    throw new \RuntimeException("El documento {$cuenta->numero_documento} no pertenece al cliente {$cliente->nombre}.");
+                }
+                if ($cuenta->estado === 'ANULADA') {
+                    throw new \RuntimeException("El documento {$cuenta->numero_documento} se encuentra ANULADO y no admite pagos.");
+                }
+                if ($linea['monto_aplicado'] > ((float) $cuenta->saldo_pendiente + 0.005)) {
+                    throw new \RuntimeException(
+                        "El abono (\${$linea['monto_aplicado']}) supera el saldo pendiente (\${$cuenta->saldo_pendiente}) del documento {$cuenta->numero_documento}."
+                    );
+                }
+                $montoTotalRecibo += $linea['monto_aplicado'];
+            }
+
+            $montoTotalRecibo = round($montoTotalRecibo, 2);
+
+            $pago = CxcPago::create([
+                'id_empresa'     => $idEmpresa,
+                'id_cliente'     => $idCliente,
+                'numero_recibo'  => $numeroRecibo,
+                'fecha_pago'     => $fechaPago,
+                'forma_pago'     => $formaPago,
+                'banco'          => !empty($cabecera['banco']) ? trim((string) $cabecera['banco']) : null,
+                'referencia'     => !empty($cabecera['referencia']) ? trim((string) $cabecera['referencia']) : null,
+                'monto_total'    => $montoTotalRecibo,
+                'observaciones'  => !empty($cabecera['observaciones']) ? trim((string) $cabecera['observaciones']) : null,
+                'registrado_por' => $idUsuario,
+                'estado'         => 'APLICADO',
+            ]);
+
+            $docsAplicadosTxt = [];
+
+            foreach ($lineasLimpias as $linea) {
+                /** @var CxcCuenta $cuenta */
+                $cuenta = $cuentasLock->get($linea['id_cxc']);
+                $saldoAnterior = round((float) $cuenta->saldo_pendiente, 2);
+                $aplicar = min($saldoAnterior, $linea['monto_aplicado']);
+                $saldoPosterior = max(0.00, round($saldoAnterior - $aplicar, 2));
+                $nuevoAbonado = round((float) $cuenta->monto_abonado + $aplicar, 2);
+                $nuevoEstado = $saldoPosterior <= 0.004 ? 'PAGADA' : 'PARCIAL';
+
+                $cuenta->update([
+                    'monto_abonado'   => $nuevoAbonado,
+                    'saldo_pendiente' => $saldoPosterior,
+                    'estado'          => $nuevoEstado,
+                ]);
+
+                CxcPagoDetalle::create([
+                    'id_pago'         => $pago->id_pago,
+                    'id_cxc'          => $cuenta->id_cxc,
+                    'tipo_aplicacion' => $linea['tipo_aplicacion'],
+                    'saldo_anterior'  => $saldoAnterior,
+                    'monto_aplicado'  => $aplicar,
+                    'saldo_posterior' => $saldoPosterior,
+                ]);
+
+                $docsAplicadosTxt[] = "{$cuenta->numero_documento} (\$" . number_format($aplicar, 2) . ')';
+            }
+
+            $nuevoSaldoCli = $this->obtenerSaldoCliente($idCliente, $idEmpresa);
+            $resumenDocs = implode(', ', array_slice($docsAplicadosTxt, 0, 5));
+            if (count($docsAplicadosTxt) > 5) {
+                $resumenDocs .= ' y ' . (count($docsAplicadosTxt) - 5) . ' más';
+            }
+
+            CxcMovimiento::create([
+                'id_empresa'      => $idEmpresa,
+                'id_cliente'      => $idCliente,
+                'id_cxc'          => count($idsCuentas) === 1 ? $idsCuentas[0] : null,
+                'id_pago'         => $pago->id_pago,
+                'fecha'           => $fechaPago,
+                'tipo_movimiento' => 'ABONO_RECIBO',
+                'referencia'      => $numeroRecibo,
+                'cargo'           => 0.00,
+                'abono'           => $montoTotalRecibo,
+                'saldo_acumulado' => $nuevoSaldoCli,
+                'concepto'        => "Cobro Recibo {$numeroRecibo} ({$pago->forma_pago_texto}) aplicado a: {$resumenDocs}",
+                'id_usuario'      => $idUsuario,
+            ]);
+
+            return $pago->load(['cliente', 'detalles.cuenta', 'usuario']);
+        });
+    }
+
+    /**
+     * Anula (revierte) un Recibo de Cobro restaurando los saldos pendientes de todas las facturas afectadas.
+     */
+    public function anularPago(int $idPago, string $motivo, int $idEmpresa, ?int $idUsuario = null): CxcPago
+    {
+        $motivo = trim($motivo);
+        if (mb_strlen($motivo, 'UTF-8') < 5) {
+            throw new \InvalidArgumentException('Debe especificar un motivo válido para la anulación del recibo (mínimo 5 caracteres).');
+        }
+
+        return DB::transaction(function () use ($idPago, $motivo, $idEmpresa, $idUsuario) {
+            $pago = CxcPago::with('detalles')
+                ->where('id_empresa', $idEmpresa)
+                ->where('id_pago', $idPago)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($pago->estado === 'ANULADO') {
+                throw new \RuntimeException("El recibo {$pago->numero_recibo} ya se encuentra anulado.");
+            }
+
+            $idsCuentas = $pago->detalles->pluck('id_cxc')->unique()->sort()->values()->all();
+            $cuentasLock = CxcCuenta::where('id_empresa', $idEmpresa)
+                ->whereIn('id_cxc', $idsCuentas)
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('id_cxc');
+
+            foreach ($pago->detalles as $det) {
+                $cuenta = $cuentasLock->get($det->id_cxc);
+                if (!$cuenta) {
+                    continue;
+                }
+
+                $montoRevertir = round((float) $det->monto_aplicado, 2);
+                $nuevoAbonado = max(0.00, round((float) $cuenta->monto_abonado - $montoRevertir, 2));
+                $maximoPendiente = max(0.00, round((float) $cuenta->monto_original - (float) $cuenta->monto_notas_credito, 2));
+                $nuevoSaldo = min($maximoPendiente, round((float) $cuenta->saldo_pendiente + $montoRevertir, 2));
+
+                if ($cuenta->estado !== 'ANULADA') {
+                    $tienePagosONc = ($nuevoAbonado + (float) $cuenta->monto_notas_credito) > 0.004;
+                    $nuevoEstado = $nuevoSaldo <= 0.004 ? 'PAGADA' : ($tienePagosONc ? 'PARCIAL' : 'PENDIENTE');
+
+                    $cuenta->update([
+                        'monto_abonado'   => $nuevoAbonado,
+                        'saldo_pendiente' => $nuevoSaldo,
+                        'estado'          => $nuevoEstado,
+                    ]);
+                }
+            }
+
+            $pago->update([
+                'estado'           => 'ANULADO',
+                'motivo_anulacion' => $motivo,
+                'anulado_por'      => $idUsuario,
+                'anulado_at'       => now(),
+            ]);
+
+            $nuevoSaldoCli = $this->obtenerSaldoCliente((int) $pago->id_cliente, $idEmpresa);
+
+            CxcMovimiento::create([
+                'id_empresa'      => $idEmpresa,
+                'id_cliente'      => $pago->id_cliente,
+                'id_cxc'          => count($idsCuentas) === 1 ? $idsCuentas[0] : null,
+                'id_pago'         => $pago->id_pago,
+                'fecha'           => now()->toDateString(),
+                'tipo_movimiento' => 'ANULACION_PAGO',
+                'referencia'      => $pago->numero_recibo,
+                'cargo'           => round((float) $pago->monto_total, 2),
+                'abono'           => 0.00,
+                'saldo_acumulado' => $nuevoSaldoCli,
+                'concepto'        => "Reversión por anulación de Recibo {$pago->numero_recibo} — Motivo: {$motivo}",
+                'id_usuario'      => $idUsuario,
+            ]);
+
+            return $pago;
+        });
+    }
+
+    /**
+     * Anula un documento cargado manualmente o como saldo inicial (si no posee recibos activos).
+     */
+    public function anularCuentaManual(int $idCxc, string $motivo, int $idEmpresa, ?int $idUsuario = null): CxcCuenta
+    {
+        $motivo = trim($motivo);
+        if (mb_strlen($motivo, 'UTF-8') < 5) {
+            throw new \InvalidArgumentException('Ingrese el motivo de anulación del cargo (mínimo 5 caracteres).');
+        }
+
+        return DB::transaction(function () use ($idCxc, $motivo, $idEmpresa, $idUsuario) {
+            $cuenta = CxcCuenta::where('id_empresa', $idEmpresa)
+                ->where('id_cxc', $idCxc)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($cuenta->estado === 'ANULADA') {
+                throw new \RuntimeException("El documento {$cuenta->numero_documento} ya está anulado.");
+            }
+
+            $tieneRecibosActivos = DB::table('cxc_pago_detalles as d')
+                ->join('cxc_pagos as p', 'd.id_pago', '=', 'p.id_pago')
+                ->where('d.id_cxc', $cuenta->id_cxc)
+                ->where('p.estado', 'APLICADO')
+                ->exists();
+
+            if ($tieneRecibosActivos) {
+                throw new \RuntimeException("El documento {$cuenta->numero_documento} tiene recibos de cobro aplicados. Anule primero los recibos asociados.");
+            }
+
+            $saldoRevertido = round((float) $cuenta->saldo_pendiente, 2);
+
+            $cuenta->update([
+                'saldo_pendiente'  => 0.00,
+                'estado'           => 'ANULADA',
+                'anulado_por'      => $idUsuario,
+                'motivo_anulacion' => $motivo,
+                'anulado_at'       => now(),
+            ]);
+
+            $nuevoSaldoCli = $this->obtenerSaldoCliente((int) $cuenta->id_cliente, $idEmpresa);
+
+            CxcMovimiento::create([
+                'id_empresa'      => $idEmpresa,
+                'id_cliente'      => $cuenta->id_cliente,
+                'id_cxc'          => $cuenta->id_cxc,
+                'fecha'           => now()->toDateString(),
+                'tipo_movimiento' => 'ANULACION_CARGO',
+                'referencia'      => $cuenta->numero_documento,
+                'cargo'           => 0.00,
+                'abono'           => $saldoRevertido,
+                'saldo_acumulado' => $nuevoSaldoCli,
+                'concepto'        => "Anulación de documento {$cuenta->numero_documento} — Motivo: {$motivo}",
+                'id_usuario'      => $idUsuario,
+            ]);
+
+            return $cuenta;
+        });
+    }
+
+    /**
+     * Evalúa el estado crediticio de un cliente (para semáforo visual en Orden de Despacho y Estado de Cuenta).
+     */
+    public function obtenerEstadoCreditoCliente(int $idCliente, int $idEmpresa): array
+    {
+        $cliente = Cliente::findOrFail($idCliente);
+        $hoy = now()->startOfDay();
+
+        $cuentasAbiertas = CxcCuenta::where('id_empresa', $idEmpresa)
+            ->where('id_cliente', $idCliente)
+            ->whereNotIn('estado', ['ANULADA', 'PAGADA'])
+            ->where('saldo_pendiente', '>', 0.004)
+            ->orderBy('fecha_vencimiento', 'asc')
+            ->get();
+
+        $saldoTotal = 0.00;
+        $saldoVencido = 0.00;
+        $facturasVencidas = 0;
+        $maxDiasMora = 0;
+
+        foreach ($cuentasAbiertas as $c) {
+            $saldo = round((float) $c->saldo_pendiente, 2);
+            $saldoTotal += $saldo;
+            $mora = $c->diasMora($hoy);
+            if ($mora > 0) {
+                $saldoVencido += $saldo;
+                $facturasVencidas++;
+                if ($mora > $maxDiasMora) {
+                    $maxDiasMora = $mora;
+                }
+            }
+        }
+
+        $saldoTotal = round($saldoTotal, 2);
+        $saldoVencido = round($saldoVencido, 2);
+        $limiteCredito = round((float) ($cliente->limite_credito ?? 0), 2);
+        $diasCredito = (int) ($cliente->dias_credito ?? 0);
+        $creditoDisponible = $limiteCredito > 0 ? round($limiteCredito - $saldoTotal, 2) : 0.00;
+        $estadoCli = strtoupper(trim((string) ($cliente->estado ?? 'ACTIVO')));
+
+        $bloqueado = ($estadoCli === 'BLOQUEADO');
+        $excedeLimite = ($limiteCredito > 0 && $saldoTotal > $limiteCredito);
+        $sinLineaConfigurada = ($limiteCredito <= 0 && $diasCredito <= 0);
+        $tieneMora = ($facturasVencidas > 0);
+
+        $nivel = 'OK';
+        $alertas = [];
+
+        if ($bloqueado) {
+            $nivel = 'CRITICO';
+            $alertas[] = 'El cliente figura con estado BLOQUEADO en el maestro de clientes.';
+        }
+        if ($tieneMora) {
+            $nivel = 'CRITICO';
+            $alertas[] = "Presenta {$facturasVencidas} factura(s) vencida(s) por \$" . number_format($saldoVencido, 2) . " (hasta {$maxDiasMora} días de mora).";
+        }
+        if ($excedeLimite) {
+            $nivel = 'CRITICO';
+            $exceso = round($saldoTotal - $limiteCredito, 2);
+            $alertas[] = 'Ha superado su límite de crédito autorizado por $' . number_format($exceso, 2) . '.';
+        } elseif ($limiteCredito > 0 && $saldoTotal >= ($limiteCredito * 0.85)) {
+            if ($nivel === 'OK') {
+                $nivel = 'ADVERTENCIA';
+            }
+            $pct = round(($saldoTotal / $limiteCredito) * 100, 1);
+            $alertas[] = "Ha utilizado el {$pct}% de su límite de crédito (Disponible: \$" . number_format(max(0, $creditoDisponible), 2) . ').';
+        } elseif ($sinLineaConfigurada && $saldoTotal > 0) {
+            if ($nivel === 'OK') {
+                $nivel = 'ADVERTENCIA';
+            }
+            $alertas[] = 'Tiene saldo pendiente pero su ficha aún tiene Límite de Crédito en $0.00.';
+        }
+
+        if (empty($alertas)) {
+            $alertas[] = $limiteCredito > 0
+                ? 'Cliente al día — Crédito disponible: $' . number_format($creditoDisponible, 2) . " ({$diasCredito} días plazo)."
+                : 'Cliente sin mora registrada.';
+        }
+
+        return [
+            'id_cliente'          => $cliente->id_cliente,
+            'codigo'              => $cliente->codigo,
+            'nombre'              => $cliente->nombre,
+            'tipo_contribuyente'  => $cliente->tipo_contribuyente,
+            'estado_cliente'      => $estadoCli,
+            'limite_credito'      => $limiteCredito,
+            'dias_credito'        => $diasCredito,
+            'saldo_total'         => $saldoTotal,
+            'saldo_vencido'       => $saldoVencido,
+            'saldo_vigente'       => round(max(0, $saldoTotal - $saldoVencido), 2),
+            'credito_disponible'  => $creditoDisponible,
+            'facturas_abiertas'   => $cuentasAbiertas->count(),
+            'facturas_vencidas'   => $facturasVencidas,
+            'max_dias_mora'       => $maxDiasMora,
+            'bloqueado'           => $bloqueado,
+            'excede_limite'       => $excedeLimite,
+            'tiene_mora'          => $tieneMora,
+            'nivel_alerta'        => $nivel,
+            'mensajes'            => $alertas,
+            'mensaje_resumen'     => implode(' ', $alertas),
+        ];
+    }
+
+    /**
+     * Construye el Reporte de Antigüedad de Saldos (Aging Report: Al día, 1-30, 31-60, 61-90, +90 días).
+     */
+    public function construirReporteAntiguedad(array $filtros, int $idEmpresa): array
+    {
+        $fechaCorte = !empty($filtros['fecha_corte'])
+            ? Carbon::parse($filtros['fecha_corte'])->startOfDay()
+            : now()->startOfDay();
+
+        $idClienteFiltro = !empty($filtros['id_cliente']) ? (int) $filtros['id_cliente'] : null;
+        $idVendedorFiltro = !empty($filtros['id_vendedor']) ? (int) $filtros['id_vendedor'] : null;
+        $soloVencidas = !empty($filtros['solo_vencidas']);
+
+        $query = CxcCuenta::with(['cliente', 'vendedor'])
+            ->where('id_empresa', $idEmpresa)
+            ->whereNotIn('estado', ['ANULADA', 'PAGADA'])
+            ->where('saldo_pendiente', '>', 0.004)
+            ->whereDate('fecha_emision', '<=', $fechaCorte->toDateString())
+            ->orderBy('fecha_vencimiento', 'asc');
+
+        if ($idClienteFiltro) {
+            $query->where('id_cliente', $idClienteFiltro);
+        }
+        if ($idVendedorFiltro) {
+            $query->where('id_vendedor', $idVendedorFiltro);
+        }
+
+        $cuentas = $query->get();
+
+        $totales = [
+            'cantidad_clientes' => 0,
+            'cantidad_docs'     => 0,
+            'corriente'         => 0.00,
+            'd1_30'             => 0.00,
+            'd31_60'            => 0.00,
+            'd61_90'            => 0.00,
+            'd90_mas'           => 0.00,
+            'total_vencido'     => 0.00,
+            'total_cartera'     => 0.00,
+        ];
+
+        $clientesMap = [];
+
+        foreach ($cuentas as $c) {
+            $mora = $c->diasMora($fechaCorte);
+            if ($soloVencidas && $mora <= 0) {
+                continue;
+            }
+
+            $saldo = round((float) $c->saldo_pendiente, 2);
+            $tramo = match (true) {
+                $mora <= 0  => 'corriente',
+                $mora <= 30 => 'd1_30',
+                $mora <= 60 => 'd31_60',
+                $mora <= 90 => 'd61_90',
+                default     => 'd90_mas',
+            };
+
+            $idCli = (int) $c->id_cliente;
+            if (!isset($clientesMap[$idCli])) {
+                $cli = $c->cliente;
+                $clientesMap[$idCli] = [
+                    'id_cliente'     => $idCli,
+                    'codigo'         => $cli?->codigo ?: str_pad((string) $idCli, 5, '0', STR_PAD_LEFT),
+                    'nombre'         => $cli?->nombre ?: 'Cliente #' . $idCli,
+                    'telefono'       => $cli?->telefono ?: '',
+                    'limite_credito' => round((float) ($cli?->limite_credito ?? 0), 2),
+                    'dias_credito'   => (int) ($cli?->dias_credito ?? 0),
+                    'cantidad_docs'  => 0,
+                    'max_mora'       => 0,
+                    'corriente'      => 0.00,
+                    'd1_30'          => 0.00,
+                    'd31_60'         => 0.00,
+                    'd61_90'         => 0.00,
+                    'd90_mas'        => 0.00,
+                    'total_vencido'  => 0.00,
+                    'total'          => 0.00,
+                    'documentos'     => [],
+                ];
+            }
+
+            $clientesMap[$idCli]['cantidad_docs']++;
+            $clientesMap[$idCli][$tramo] = round($clientesMap[$idCli][$tramo] + $saldo, 2);
+            $clientesMap[$idCli]['total'] = round($clientesMap[$idCli]['total'] + $saldo, 2);
+            if ($mora > 0) {
+                $clientesMap[$idCli]['total_vencido'] = round($clientesMap[$idCli]['total_vencido'] + $saldo, 2);
+                if ($mora > $clientesMap[$idCli]['max_mora']) {
+                    $clientesMap[$idCli]['max_mora'] = $mora;
+                }
+            }
+
+            $vendNom = $c->vendedor
+                ? trim(($c->vendedor->nombre ?? '') . ' ' . ($c->vendedor->apellidos ?? ''))
+                : 'General';
+
+            $clientesMap[$idCli]['documentos'][] = [
+                'id_cxc'            => $c->id_cxc,
+                'numero_documento'  => $c->numero_documento,
+                'tipo_dte'          => $c->tipo_dte,
+                'fecha_emision'     => $c->fecha_emision?->format('d/m/Y') ?? '',
+                'fecha_vencimiento' => $c->fecha_vencimiento?->format('d/m/Y') ?? '',
+                'dias_credito'      => $c->dias_credito,
+                'dias_mora'         => $mora,
+                'vendedor'          => $vendNom,
+                'monto_original'    => round((float) $c->monto_original, 2),
+                'monto_abonado'     => round((float) $c->monto_abonado + (float) $c->monto_notas_credito, 2),
+                'saldo_pendiente'   => $saldo,
+                'tramo'             => $tramo,
+            ];
+
+            $totales['cantidad_docs']++;
+            $totales[$tramo] = round($totales[$tramo] + $saldo, 2);
+            if ($mora > 0) {
+                $totales['total_vencido'] = round($totales['total_vencido'] + $saldo, 2);
+            }
+            $totales['total_cartera'] = round($totales['total_cartera'] + $saldo, 2);
+        }
+
+        $clientesLista = array_values($clientesMap);
+        usort($clientesLista, fn($a, $b) => $b['total'] <=> $a['total']);
+        $totales['cantidad_clientes'] = count($clientesLista);
+
+        $empresa = $this->obtenerDatosEmpresa($idEmpresa);
+
+        return [
+            'empresa' => $empresa,
+            'filtros' => [
+                'fecha_corte'     => $fechaCorte->toDateString(),
+                'fecha_corte_fmt' => $fechaCorte->format('d/m/Y'),
+                'id_cliente'      => $idClienteFiltro,
+                'id_vendedor'     => $idVendedorFiltro,
+                'solo_vencidas'   => $soloVencidas,
+            ],
+            'generado_hora' => now()->format('d/m/Y H:i'),
+            'clientes'      => $clientesLista,
+            'totales'       => $totales,
+        ];
+    }
+
+    /**
+     * Construye el Estado de Cuenta completo de un cliente (Facturas abiertas + Kárdex histórico en rango).
+     */
+    public function construirEstadoCuentaCliente(int $idCliente, array $filtros, int $idEmpresa): array
+    {
+        $cliente = Cliente::findOrFail($idCliente);
+        $empresa = $this->obtenerDatosEmpresa($idEmpresa);
+        $credito = $this->obtenerEstadoCreditoCliente($idCliente, $idEmpresa);
+
+        $fechaInicio = !empty($filtros['fecha_inicio'])
+            ? Carbon::parse($filtros['fecha_inicio'])->toDateString()
+            : now()->subMonths(3)->startOfMonth()->toDateString();
+
+        $fechaFin = !empty($filtros['fecha_fin'])
+            ? Carbon::parse($filtros['fecha_fin'])->toDateString()
+            : now()->toDateString();
+
+        $facturasPendientes = CxcCuenta::with('vendedor')
+            ->where('id_empresa', $idEmpresa)
+            ->where('id_cliente', $idCliente)
+            ->whereNotIn('estado', ['ANULADA', 'PAGADA'])
+            ->where('saldo_pendiente', '>', 0.004)
+            ->orderBy('fecha_emision', 'asc')
+            ->orderBy('id_cxc', 'asc')
+            ->get();
+
+        // Saldo anterior antes de fecha_inicio según movimientos
+        $ant = DB::table('cxc_movimientos')
+            ->where('id_empresa', $idEmpresa)
+            ->where('id_cliente', $idCliente)
+            ->whereDate('fecha', '<', $fechaInicio)
+            ->selectRaw('COALESCE(SUM(cargo), 0) as total_cargos, COALESCE(SUM(abono), 0) as total_abonos')
+            ->first();
+
+        $saldoInicialPeriodo = round((float) ($ant->total_cargos ?? 0) - (float) ($ant->total_abonos ?? 0), 2);
+
+        $movimientosRaw = CxcMovimiento::with('usuario')
+            ->where('id_empresa', $idEmpresa)
+            ->where('id_cliente', $idCliente)
+            ->whereBetween('fecha', [$fechaInicio, $fechaFin])
+            ->orderBy('fecha', 'asc')
+            ->orderBy('id_movimiento', 'asc')
+            ->get();
+
+        $saldoCorriente = $saldoInicialPeriodo;
+        $totalCargosPeriodo = 0.00;
+        $totalAbonosPeriodo = 0.00;
+        $movimientos = [];
+
+        foreach ($movimientosRaw as $m) {
+            $cargo = round((float) $m->cargo, 2);
+            $abono = round((float) $m->abono, 2);
+            $saldoCorriente = round($saldoCorriente + $cargo - $abono, 2);
+            $totalCargosPeriodo += $cargo;
+            $totalAbonosPeriodo += $abono;
+
+            $movimientos[] = [
+                'id_movimiento'   => $m->id_movimiento,
+                'id_cxc'          => $m->id_cxc,
+                'id_pago'         => $m->id_pago,
+                'fecha'           => $m->fecha?->format('d/m/Y') ?? '',
+                'tipo_movimiento' => $m->tipo_movimiento,
+                'referencia'      => $m->referencia,
+                'concepto'        => $m->concepto,
+                'cargo'           => $cargo,
+                'abono'           => $abono,
+                'saldo'           => $saldoCorriente,
+                'usuario'         => $m->usuario ? trim(($m->usuario->nombre ?? '') . ' ' . ($m->usuario->apellidos ?? '')) : 'Sistema',
+            ];
+        }
+
+        return [
+            'empresa' => $empresa,
+            'cliente' => $cliente,
+            'credito' => $credito,
+            'filtros' => [
+                'fecha_inicio'     => $fechaInicio,
+                'fecha_fin'        => $fechaFin,
+                'fecha_inicio_fmt' => Carbon::parse($fechaInicio)->format('d/m/Y'),
+                'fecha_fin_fmt'    => Carbon::parse($fechaFin)->format('d/m/Y'),
+            ],
+            'generado_hora'        => now()->format('d/m/Y H:i'),
+            'facturas_pendientes'  => $facturasPendientes,
+            'saldo_inicial'        => $saldoInicialPeriodo,
+            'total_cargos_periodo' => round($totalCargosPeriodo, 2),
+            'total_abonos_periodo' => round($totalAbonosPeriodo, 2),
+            'saldo_final_periodo'  => $saldoCorriente,
+            'movimientos'          => $movimientos,
+        ];
+    }
+
+    /**
+     * Construye el Reporte de Cobros / Recibos emitidos en un período.
+     */
+    public function construirReporteCobros(array $filtros, int $idEmpresa): array
+    {
+        $fechaInicio = !empty($filtros['fecha_inicio'])
+            ? Carbon::parse($filtros['fecha_inicio'])->toDateString()
+            : now()->startOfMonth()->toDateString();
+
+        $fechaFin = !empty($filtros['fecha_fin'])
+            ? Carbon::parse($filtros['fecha_fin'])->toDateString()
+            : now()->toDateString();
+
+        $formaPago = !empty($filtros['forma_pago'])
+            ? str_pad((string) $filtros['forma_pago'], 2, '0', STR_PAD_LEFT)
+            : null;
+        $idCliente = !empty($filtros['id_cliente']) ? (int) $filtros['id_cliente'] : null;
+        $incluirAnulados = !empty($filtros['incluir_anulados']);
+
+        $query = CxcPago::with(['cliente', 'usuario', 'detalles.cuenta'])
+            ->where('id_empresa', $idEmpresa)
+            ->whereBetween('fecha_pago', [$fechaInicio, $fechaFin])
+            ->orderBy('fecha_pago', 'desc')
+            ->orderBy('id_pago', 'desc');
+
+        if (!$incluirAnulados) {
+            $query->where('estado', 'APLICADO');
+        }
+        if ($formaPago) {
+            $query->where('forma_pago', $formaPago);
+        }
+        if ($idCliente) {
+            $query->where('id_cliente', $idCliente);
+        }
+
+        $pagos = $query->get();
+
+        $totalCobrado = 0.00;
+        $cantidadAplicados = 0;
+        $cantidadAnulados = 0;
+        $porFormaPago = [];
+
+        foreach ($pagos as $p) {
+            if ($p->estado === 'ANULADO') {
+                $cantidadAnulados++;
+                continue;
+            }
+            $cantidadAplicados++;
+            $monto = round((float) $p->monto_total, 2);
+            $totalCobrado += $monto;
+
+            $fpKey = str_pad((string) $p->forma_pago, 2, '0', STR_PAD_LEFT);
+            if (!isset($porFormaPago[$fpKey])) {
+                $porFormaPago[$fpKey] = [
+                    'codigo'   => $fpKey,
+                    'etiqueta' => $p->forma_pago_texto,
+                    'cantidad' => 0,
+                    'monto'    => 0.00,
+                ];
+            }
+            $porFormaPago[$fpKey]['cantidad']++;
+            $porFormaPago[$fpKey]['monto'] = round($porFormaPago[$fpKey]['monto'] + $monto, 2);
+        }
+
+        $resumenFormas = array_values($porFormaPago);
+        usort($resumenFormas, fn($a, $b) => $b['monto'] <=> $a['monto']);
+
+        return [
+            'empresa' => $this->obtenerDatosEmpresa($idEmpresa),
+            'filtros' => [
+                'fecha_inicio'     => $fechaInicio,
+                'fecha_fin'        => $fechaFin,
+                'fecha_inicio_fmt' => Carbon::parse($fechaInicio)->format('d/m/Y'),
+                'fecha_fin_fmt'    => Carbon::parse($fechaFin)->format('d/m/Y'),
+                'forma_pago'       => $formaPago,
+                'id_cliente'       => $idCliente,
+                'incluir_anulados' => $incluirAnulados,
+            ],
+            'generado_hora' => now()->format('d/m/Y H:i'),
+            'pagos'         => $pagos,
+            'resumen_formas'=> $resumenFormas,
+            'totales'       => [
+                'cantidad_aplicados' => $cantidadAplicados,
+                'cantidad_anulados'  => $cantidadAnulados,
+                'total_cobrado'      => round($totalCobrado, 2),
+            ],
+        ];
+    }
+
+    /**
+     * Datos normalizados de la empresa activa.
+     */
+    public function obtenerDatosEmpresa(int $idEmpresa): array
+    {
+        $empresa = Empresa::where('id_empresa', $idEmpresa)->first();
+        $razon = trim((string) ($empresa->razon_social ?? ''));
+        if ($razon !== '' && str_contains(mb_strtolower($razon, 'UTF-8'), 'prueba')) {
+            $razon = '';
+        }
+        $nombre = trim((string) ($razon ?: ($empresa->nombre ?? '') ?: 'ACEROSAL S.A. DE C.V.'));
+
+        return [
+            'id_empresa' => $idEmpresa,
+            'nombre'     => $nombre,
+            'nit'        => $empresa->nit ?? '',
+            'nrc'        => $empresa->nrc ?? '',
+            'direccion'  => $empresa->direccion ?? '',
+            'telefono'   => $empresa->telefono ?? '',
+        ];
+    }
+
+    protected function resolverClienteDesdeDte(
+        array $doc,
+        ?OrdenDespacho $orden,
+        $clientesPorId,
+        array $clientesPorNrc,
+        array $clientesPorDoc
+    ): ?Cliente {
+        if ($orden && $clientesPorId->has((int) $orden->id_cliente)) {
+            return $clientesPorId->get((int) $orden->id_cliente);
+        }
+        if (!empty($doc['id_cliente_origen']) && $clientesPorId->has((int) $doc['id_cliente_origen'])) {
+            return $clientesPorId->get((int) $doc['id_cliente_origen']);
+        }
+        $nrcLimpio = preg_replace('/[^A-Za-z0-9]/', '', (string) ($doc['cliente_nrc'] ?? ''));
+        if ($nrcLimpio !== '' && isset($clientesPorNrc[$nrcLimpio])) {
+            return $clientesPorNrc[$nrcLimpio];
+        }
+        $docLimpio = preg_replace('/[^A-Za-z0-9]/', '', (string) ($doc['cliente_num_documento'] ?? ''));
+        if ($docLimpio !== '' && isset($clientesPorDoc[$docLimpio])) {
+            return $clientesPorDoc[$docLimpio];
+        }
+
+        return null;
+    }
+
+    protected function formatearDocumentoCorto(string $tipoDte, string $numeroControl): string
+    {
+        $prefijo = match ($tipoDte) {
+            '01' => 'FE',
+            '03' => 'CCF',
+            '05' => 'NC',
+            '06' => 'ND',
+            '11' => 'FEX',
+            default => 'DTE',
+        };
+
+        if ($numeroControl === '') {
+            return $prefijo;
+        }
+
+        $partes = explode('-', $numeroControl);
+        $correlativo = ltrim((string) end($partes), '0');
+        return $prefijo . ' ' . ($correlativo !== '' ? $correlativo : '0');
+    }
+}

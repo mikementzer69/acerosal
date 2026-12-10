@@ -206,6 +206,9 @@
         </div>
     </div>
 
+    {{-- SEMÁFORO VISUAL DE CRÉDITO Y MORA (Informativo, no bloquea el despacho) --}}
+    <div id="alertaCreditoDespacho" style="display: none; margin-top: 12px; padding: 11px 15px; border-radius: 8px; font-size: 13px;"></div>
+
     <hr>
 
     <h4>Detalle</h4>
@@ -1026,10 +1029,63 @@ function enviarFormulario(tipo) {
     }
 }
 
+function verificarCreditoClienteDespacho(idCliente) {
+    const box = document.getElementById('alertaCreditoDespacho');
+    if (!box) return;
+    if (!idCliente) {
+        box.style.display = 'none';
+        box.innerHTML = '';
+        return;
+    }
+
+    fetch(`/cxc/ajax/credito-cliente/${idCliente}`, {
+        headers: { 'X-Requested-With': 'XMLHttpRequest' }
+    })
+    .then(r => r.json())
+    .then(res => {
+        if (!res || res.status !== 'success' || !res.data) {
+            box.style.display = 'none';
+            return;
+        }
+        const c = res.data;
+        let bg = '#064e3b', bd = '#10b981', tx = '#d1fae5', icon = 'fa-circle-check';
+        if (c.nivel_alerta === 'CRITICO') {
+            bg = '#7f1d1d'; bd = '#ef4444'; tx = '#fee2e2'; icon = 'fa-triangle-exclamation';
+        } else if (c.nivel_alerta === 'ADVERTENCIA') {
+            bg = '#78350f'; bd = '#f59e0b'; tx = '#fef3c7'; icon = 'fa-circle-exclamation';
+        }
+
+        box.style.display = 'block';
+        box.style.background = bg;
+        box.style.border = `1px solid ${bd}`;
+        box.style.color = tx;
+        box.innerHTML = `
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                <div>
+                    <strong><i class="fa-solid ${icon}"></i> Estado Crediticio:</strong>
+                    ${c.mensaje_resumen}
+                </div>
+                <div style="font-size:12px;">
+                    Límite: <strong>$${Number(c.limite_credito).toFixed(2)}</strong> |
+                    Saldo: <strong>$${Number(c.saldo_total).toFixed(2)}</strong> |
+                    Vencido: <strong>$${Number(c.saldo_vencido).toFixed(2)}</strong>
+                    &nbsp;<a href="/cxc/estado-cuenta/${c.id_cliente}" target="_blank" style="color:#93c5fd; font-weight:700; text-decoration:underline;">Ver Estado Cta.</a>
+                </div>
+            </div>
+        `;
+    })
+    .catch(() => {
+        box.style.display = 'none';
+    });
+}
+
 $(document).ready(function() {
     $('select[name="id_cliente"]').select2({
         placeholder: '-- Buscar cliente por nombre --',
         allowClear: true
+    });
+    $('select[name="id_cliente"]').on('change', function() {
+        verificarCreditoClienteDespacho(this.value);
     });
     actualizarSelect2Producto();
 });

@@ -150,6 +150,57 @@
         </li>
         @endif
 
+        <!-- CUENTAS POR COBRAR (Abierto de momento según indicación) -->
+        @php
+            $enCxc = request()->is('cxc*');
+        @endphp
+        <li class="sidebar-section">
+            <button class="sidebar-item" onclick="toggleSubmenu('cxcMenu')">
+                <i class="fa-solid fa-hand-holding-dollar"></i>
+                <span class="item-text">Cuentas x Cobrar</span>
+                <i class="fa-solid fa-chevron-down arrow {{ $enCxc ? 'rotate' : '' }}"></i>
+            </button>
+
+            <ul id="cxcMenu" class="sidebar-submenu {{ $enCxc ? 'open' : '' }}">
+                <li>
+                    <a href="{{ route('cxc.index') }}"
+                       style="{{ request()->routeIs('cxc.index') || request()->routeIs('cxc.cuentas.*') ? 'background: #2563eb; color: #fff; font-weight: 700;' : '' }}">
+                        <i class="fa-solid fa-wallet"></i> Cartera y Facturas
+                    </a>
+                </li>
+                <li>
+                    <a href="{{ route('cxc.pagos.create') }}"
+                       style="{{ request()->routeIs('cxc.pagos.create') ? 'background: #2563eb; color: #fff; font-weight: 700;' : '' }}">
+                        <i class="fa-solid fa-cash-register"></i> Registrar Cobro
+                    </a>
+                </li>
+                <li>
+                    <a href="{{ route('cxc.pagos.index') }}"
+                       style="{{ request()->routeIs('cxc.pagos.index') || request()->routeIs('cxc.pagos.show') ? 'background: #2563eb; color: #fff; font-weight: 700;' : '' }}">
+                        <i class="fa-solid fa-receipt"></i> Historial de Recibos
+                    </a>
+                </li>
+                <li>
+                    <a href="{{ route('cxc.cargos.create') }}"
+                       style="{{ request()->routeIs('cxc.cargos.*') ? 'background: #2563eb; color: #fff; font-weight: 700;' : '' }}">
+                        <i class="fa-solid fa-file-circle-plus"></i> Saldos Iniciales / Cargos
+                    </a>
+                </li>
+                <li>
+                    <a href="{{ route('cxc.reportes.estado_cuenta') }}"
+                       style="{{ request()->routeIs('cxc.reportes.estado_cuenta*') ? 'background: #2563eb; color: #fff; font-weight: 700;' : '' }}">
+                        <i class="fa-solid fa-address-card"></i> Estado de Cuenta
+                    </a>
+                </li>
+                <li>
+                    <a href="{{ route('cxc.reportes.antiguedad') }}"
+                       style="{{ request()->routeIs('cxc.reportes.antiguedad*') ? 'background: #2563eb; color: #fff; font-weight: 700;' : '' }}">
+                        <i class="fa-solid fa-clock-rotate-left"></i> Antigüedad de Saldos
+                    </a>
+                </li>
+            </ul>
+        </li>
+
         <!-- IVA (Oculto para Bodegueros) -->
         @if(!$esBodeguero)
         @php

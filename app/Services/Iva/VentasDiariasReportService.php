@@ -286,6 +286,18 @@ class VentasDiariasReportService
             ? Cliente::whereIn('id_cliente', $idsCliente)->get()->keyBy('id_cliente')
             : collect();
 
+        // Saldos reales vivos desde Cuentas por Cobrar (cxc_cuentas) si ya fueron sincronizados
+        $saldosCxcPorUuid = [];
+        if (!empty($uuids) && Schema::hasTable('cxc_cuentas')) {
+            $saldosCxcPorUuid = DB::table('cxc_cuentas')
+                ->where('id_empresa', $idEmpresa)
+                ->whereIn('dte_codigo_generacion', $uuids)
+                ->where('estado', '!=', 'ANULADA')
+                ->pluck('saldo_pendiente', 'dte_codigo_generacion')
+                ->mapWithKeys(fn($val, $k) => [strtoupper(trim((string) $k)) => round((float) $val, 2)])
+                ->all();
+        }
+
         $registros = [];
 
         foreach ($rawDocs as $doc) {
@@ -352,7 +364,14 @@ class VentasDiariasReportService
             $total = round($signo * $totalPagarRaw, 2);
 
             $condicionOp = (int)($doc['condicion_operacion'] ?? 1);
-            $saldo = ($condicionOp === 2 && !$invalidado) ? $total : 0.00;
+            $uuidUpper = strtoupper(trim((string)($doc['codigo_generacion'] ?? '')));
+            if ($condicionOp === 2 && !$invalidado) {
+                $saldo = array_key_exists($uuidUpper, $saldosCxcPorUuid)
+                    ? (float) $saldosCxcPorUuid[$uuidUpper]
+                    : $total;
+            } else {
+                $saldo = 0.00;
+            }
 
             $fechaCarbon = Carbon::parse($doc['fecha_emision']);
 

@@ -2,6 +2,9 @@
 
 
 use App\Http\Controllers\ClienteController;
+use App\Http\Controllers\Cxc\CxcController;
+use App\Http\Controllers\Cxc\CxcPagoController;
+use App\Http\Controllers\Cxc\CxcReporteController;
 use App\Http\Controllers\Iva\CorrelativoDteController;
 use App\Http\Controllers\Iva\EmisorDteController;
 use App\Http\Controllers\Iva\ReporteVentasDiariasController;
@@ -520,6 +523,46 @@ Route::post('/inventario/reingreso/store', [App\Http\Controllers\Inventario\Inve
 
 
 Route::resource('clientes', ClienteController::class);
+
+// =========================================================================
+// MÓDULO DE CUENTAS POR COBRAR (CxC) — Abierto a usuarios autenticados
+// =========================================================================
+Route::middleware('auth.custom')->prefix('cxc')->name('cxc.')->group(function () {
+    // Cartera principal y sincronizador DTE
+    Route::get('/', [CxcController::class, 'index'])->name('index');
+    Route::post('/sincronizar-dte', [CxcController::class, 'sincronizarDte'])->name('sincronizar_dte');
+
+    // Saldos iniciales y cargos manuales
+    Route::get('/cargos/nuevo', [CxcController::class, 'createCargo'])->name('cargos.create');
+    Route::post('/cargos', [CxcController::class, 'storeCargo'])->name('cargos.store');
+
+    // Ficha individual de factura / cuenta por cobrar
+    Route::get('/cuentas/{id}', [CxcController::class, 'showCuenta'])->name('cuentas.show');
+    Route::post('/cuentas/{id}/anular', [CxcController::class, 'anularCuenta'])->name('cuentas.anular');
+
+    // Endpoints AJAX (Semáforo de crédito en Despacho y listado FIFO de facturas pendientes)
+    Route::get('/ajax/credito-cliente/{id_cliente}', [CxcController::class, 'estadoCreditoAjax'])->name('ajax.credito_cliente');
+    Route::get('/ajax/facturas-pendientes/{id_cliente}', [CxcController::class, 'facturasPendientesAjax'])->name('ajax.facturas_pendientes');
+
+    // Recibos de Caja / Abonos
+    Route::get('/pagos', [CxcPagoController::class, 'index'])->name('pagos.index');
+    Route::get('/pagos/nuevo', [CxcPagoController::class, 'create'])->name('pagos.create');
+    Route::post('/pagos', [CxcPagoController::class, 'store'])->name('pagos.store');
+    Route::get('/pagos/pdf', [CxcPagoController::class, 'exportPdf'])->name('pagos.pdf');
+    Route::get('/pagos/excel', [CxcPagoController::class, 'exportExcel'])->name('pagos.excel');
+    Route::get('/pagos/{id}', [CxcPagoController::class, 'show'])->name('pagos.show');
+    Route::get('/pagos/{id}/recibo-pdf', [CxcPagoController::class, 'reciboPdf'])->name('pagos.recibo_pdf');
+    Route::post('/pagos/{id}/anular', [CxcPagoController::class, 'anular'])->name('pagos.anular');
+
+    // Reportes: Antigüedad de Saldos y Estado de Cuenta por Cliente
+    Route::get('/reportes/antiguedad', [CxcReporteController::class, 'antiguedad'])->name('reportes.antiguedad');
+    Route::get('/reportes/antiguedad/pdf', [CxcReporteController::class, 'antiguedadPdf'])->name('reportes.antiguedad.pdf');
+    Route::get('/reportes/antiguedad/excel', [CxcReporteController::class, 'antiguedadExcel'])->name('reportes.antiguedad.excel');
+
+    Route::get('/estado-cuenta/{id_cliente?}', [CxcReporteController::class, 'estadoCuenta'])->name('reportes.estado_cuenta');
+    Route::get('/estado-cuenta/{id_cliente}/pdf', [CxcReporteController::class, 'estadoCuentaPdf'])->name('reportes.estado_cuenta.pdf');
+    Route::get('/estado-cuenta/{id_cliente}/excel', [CxcReporteController::class, 'estadoCuentaExcel'])->name('reportes.estado_cuenta.excel');
+});
 
 // Esta ruta es solo para VER. No usa JS, no usa AJAX.
 Route::get('/inventario/consulta-factura/{id}', [InventarioController::class, 'verFacturaTerminada'])->name('inventario.consulta');
