@@ -129,7 +129,7 @@
             @csrf
             <div>
                 <label style="color: #1e3a8a !important;">Desde Fecha DTE:</label>
-                <input type="date" name="sync_inicio" value="{{ now()->subDays(60)->toDateString() }}" class="search-input" required>
+                <input type="date" name="sync_inicio" value="2025-01-01" class="search-input" required>
             </div>
             <div>
                 <label style="color: #1e3a8a !important;">Hasta Fecha DTE:</label>

@@ -124,6 +124,7 @@ class CxcService
         $clientesPorId = $todosClientes->keyBy('id_cliente');
         $clientesPorNrc = [];
         $clientesPorDoc = [];
+        $clientesPorNombre = [];
 
         foreach ($todosClientes as $cli) {
             $nrcLimpio = preg_replace('/[^A-Za-z0-9]/', '', (string) ($cli->nrc ?? ''));
@@ -135,6 +136,10 @@ class CxcService
                 if ($docLimpio !== '') {
                     $clientesPorDoc[$docLimpio] = $cli;
                 }
+            }
+            $nomKey = mb_strtoupper(trim((string) ($cli->nombre ?? '')), 'UTF-8');
+            if ($nomKey !== '') {
+                $clientesPorNombre[$nomKey] = $cli;
             }
         }
 
@@ -186,6 +191,8 @@ class CxcService
         }
 
         // 1. Procesar facturas/CCF/ND/FEX a crédito e invalidaciones
+        $conteoContado = 0;
+        $conteoCreditoApi = 0;
         foreach ($docsCargos as $doc) {
             $tipoDte = str_pad((string) ($doc['tipo_dte'] ?? '01'), 2, '0', STR_PAD_LEFT);
             if (!in_array($tipoDte, ['01', '03', '06', '11'], true)) {
@@ -196,6 +203,13 @@ class CxcService
             $control = trim((string) ($doc['numero_control'] ?? ''));
             $invalidado = !empty($doc['invalidado']);
             $condicionOp = (int) ($doc['condicion_operacion'] ?? 1);
+            if (!$invalidado) {
+                if ($condicionOp === 2) {
+                    $conteoCreditoApi++;
+                } else {
+                    $conteoContado++;
+                }
+            }
 
             // Buscar si ya existe en cxc_cuentas
             $existente = CxcCuenta::where('id_empresa', $idEmpresa)
@@ -268,7 +282,7 @@ class CxcService
                 $orden = $ordenesPorUuid[$uuid];
             }
 
-            $cliente = $this->resolverClienteDesdeDte($doc, $orden, $clientesPorId, $clientesPorNrc, $clientesPorDoc);
+            $cliente = $this->resolverClienteDesdeDte($doc, $orden, $clientesPorId, $clientesPorNrc, $clientesPorDoc, $clientesPorNombre);
             if (!$cliente) {
                 $resultado['omitidos_sin_cli']++;
                 $nomRef = trim((string) ($doc['cliente_nombre'] ?? 'Desconocido'));
@@ -450,11 +464,15 @@ class CxcService
         }
 
         $resultado['mensaje'] = sprintf(
-            'Sincronización DTE completada: %d nuevos documentos a crédito, %d notas de crédito aplicadas, %d anulaciones procesadas (%d ya estaban registrados).',
+            'Sincronización DTE completada (API devolvió %d docs en el rango: %d A Crédito, %d Contado) → %d nuevos importados, %d notas de crédito aplicadas, %d anulaciones, %d ya existían, %d sin cliente coincidente.',
+            count($rawDocs),
+            $conteoCreditoApi,
+            $conteoContado,
             $resultado['nuevos_cargos'],
             $resultado['notas_credito'],
             $resultado['anulados'],
-            $resultado['ya_existentes']
+            $resultado['ya_existentes'],
+            $resultado['omitidos_sin_cli']
         );
 
         return $resultado;
@@ -1285,7 +1303,8 @@ class CxcService
         ?OrdenDespacho $orden,
         $clientesPorId,
         array $clientesPorNrc,
-        array $clientesPorDoc
+        array $clientesPorDoc,
+        array $clientesPorNombre = []
     ): ?Cliente {
         if ($orden && $clientesPorId->has((int) $orden->id_cliente)) {
             return $clientesPorId->get((int) $orden->id_cliente);
@@ -1300,6 +1319,10 @@ class CxcService
         $docLimpio = preg_replace('/[^A-Za-z0-9]/', '', (string) ($doc['cliente_num_documento'] ?? ''));
         if ($docLimpio !== '' && isset($clientesPorDoc[$docLimpio])) {
             return $clientesPorDoc[$docLimpio];
+        }
+        $nomKey = mb_strtoupper(trim((string) ($doc['cliente_nombre'] ?? '')), 'UTF-8');
+        if ($nomKey !== '' && isset($clientesPorNombre[$nomKey])) {
+            return $clientesPorNombre[$nomKey];
         }
 
         return null;
