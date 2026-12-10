@@ -63,6 +63,22 @@ return [
             ]) : [],
         ],
 
+        'mysql_dte' => [
+            'driver' => 'mysql',
+            'host' => env('DTE_DB_HOST', env('DB_HOST', '127.0.0.1')),
+            'port' => env('DTE_DB_PORT', env('DB_PORT', '3306')),
+            'database' => env('DTE_DB_DATABASE', 'information_schema'),
+            'username' => env('DTE_DB_USERNAME', env('DB_USERNAME', 'root')),
+            'password' => env('DTE_DB_PASSWORD', env('DB_PASSWORD', '')),
+            'unix_socket' => env('DB_SOCKET', ''),
+            'charset' => 'utf8mb4',
+            'collation' => 'utf8mb4_unicode_ci',
+            'prefix' => '',
+            'prefix_indexes' => true,
+            'strict' => false,
+            'engine' => null,
+        ],
+
         'mariadb' => [
             'driver' => 'mariadb',
             'url' => env('DB_URL'),

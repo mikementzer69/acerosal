@@ -1399,174 +1399,191 @@ class CxcService
         string $fechaFin,
         bool $incluirPendientesPrueba = false
     ): array {
-        try {
-            $dbActual = DB::getDatabaseName();
-            $schemaDestino = null;
+        $erroresConexion = [];
 
-            if (Schema::hasTable('facturas_dte')) {
-                $schemaDestino = $dbActual;
-            } else {
-                $hallazgo = DB::select(
-                    "SELECT TABLE_SCHEMA FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME = 'facturas_dte' ORDER BY (TABLE_SCHEMA = ?) DESC LIMIT 1",
-                    [$dbActual]
+        // Probamos primero la conexión dedicada `mysql_dte` (ej. contenedor factura-mysql puerto 3309) y luego la conexión local `mysql`
+        foreach (['mysql_dte', 'mysql'] as $nombreConn) {
+            try {
+                $conn = DB::connection($nombreConn);
+                $dbConfigurada = (string) $conn->getDatabaseName();
+                $schemaDestino = null;
+
+                if ($dbConfigurada !== '' && strtolower($dbConfigurada) !== 'information_schema') {
+                    $existeEnConfig = $conn->select(
+                        "SELECT TABLE_SCHEMA FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'facturas_dte' LIMIT 1",
+                        [$dbConfigurada]
+                    );
+                    if (!empty($existeEnConfig[0]->TABLE_SCHEMA)) {
+                        $schemaDestino = $existeEnConfig[0]->TABLE_SCHEMA;
+                    }
+                }
+
+                if (!$schemaDestino) {
+                    $hallazgo = $conn->select(
+                        "SELECT TABLE_SCHEMA FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME = 'facturas_dte' LIMIT 1"
+                    );
+                    if (!empty($hallazgo[0]->TABLE_SCHEMA)) {
+                        $schemaDestino = $hallazgo[0]->TABLE_SCHEMA;
+                    }
+                }
+
+                if (!$schemaDestino) {
+                    $erroresConexion[] = "{$nombreConn}: sin tabla facturas_dte";
+                    continue;
+                }
+
+                $colsInfo = $conn->select(
+                    "SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'facturas_dte'",
+                    [$schemaDestino]
                 );
-                if (!empty($hallazgo[0]->TABLE_SCHEMA)) {
-                    $schemaDestino = $hallazgo[0]->TABLE_SCHEMA;
+                if (empty($colsInfo)) {
+                    $erroresConexion[] = "{$nombreConn}: sin columnas legibles";
+                    continue;
                 }
-            }
 
-            if (!$schemaDestino) {
-                return ['ok' => false, 'error' => 'Tabla facturas_dte no encontrada en este servidor MySQL'];
-            }
+                $mapaCols = [];
+                foreach ($colsInfo as $c) {
+                    $mapaCols[strtolower($c->COLUMN_NAME)] = $c->COLUMN_NAME;
+                }
 
-            $colsInfo = DB::select(
-                "SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'facturas_dte'",
-                [$schemaDestino]
-            );
-            if (empty($colsInfo)) {
-                return ['ok' => false, 'error' => 'No se pudieron leer las columnas de facturas_dte'];
-            }
-
-            $mapaCols = [];
-            foreach ($colsInfo as $c) {
-                $mapaCols[strtolower($c->COLUMN_NAME)] = $c->COLUMN_NAME;
-            }
-
-            $pick = function (array $candidatos) use ($mapaCols): ?string {
-                foreach ($candidatos as $cand) {
-                    if (isset($mapaCols[strtolower($cand)])) {
-                        return $mapaCols[strtolower($cand)];
+                $pick = function (array $candidatos) use ($mapaCols): ?string {
+                    foreach ($candidatos as $cand) {
+                        if (isset($mapaCols[strtolower($cand)])) {
+                            return $mapaCols[strtolower($cand)];
+                        }
                     }
+                    return null;
+                };
+
+                $colId        = $pick(['id', 'id_factura_dte', 'id_dte', 'id_factura']);
+                $colEmpresa   = $pick(['id_empresa', 'empresa_id', 'id_emisor', 'emisor_id']);
+                $colFecha     = $pick(['fecha_emision', 'fecha_facturacion', 'fecha_documento', 'fecha', 'created_at']);
+                $colCondicion = $pick(['condicion_operacion', 'condicion_pago', 'condicion']);
+                $colEstado    = $pick(['estado', 'estado_mh', 'estado_dte']);
+                $colInvalid   = $pick(['invalidado', 'anulado', 'eliminado']);
+                $colTipo      = $pick(['tipo_dte', 'tipo_documento', 'cod_dte']);
+                $colControl   = $pick(['numero_control', 'dte_numero_control', 'num_control']);
+                $colUuid      = $pick(['codigo_generacion', 'dte_codigo_generacion', 'uuid']);
+                $colOrden     = $pick(['id_orden_despacho', 'orden_despacho_id', 'id_orden']);
+                $colClienteId = $pick(['id_cliente', 'id_cliente_origen', 'cliente_id', 'id_receptor']);
+                $colCliNom    = $pick(['cliente_nombre', 'receptor_nombre', 'nombre_receptor', 'razon_social_receptor', 'nombre_cliente']);
+                $colCliNrc    = $pick(['cliente_nrc', 'receptor_nrc', 'nrc_receptor', 'nrc']);
+                $colCliDoc    = $pick(['cliente_num_documento', 'receptor_num_documento', 'receptor_nit', 'cliente_nit', 'num_documento_receptor', 'documento_receptor']);
+                $colTotal     = $pick(['total_pagar', 'monto_total_operacion', 'total_venta', 'monto_total', 'total']);
+                $colGravado   = $pick(['total_gravada', 'total_gravado', 'subtotal_gravado', 'subtotal']);
+                $colExento    = $pick(['total_exenta', 'total_exento']);
+                $colNoSuj     = $pick(['total_no_sujeta', 'total_no_sujeto']);
+                $colIva       = $pick(['total_iva', 'iva', 'monto_iva']);
+                $colRet       = $pick(['iva_retenido', 'retencion_iva', 'monto_retencion']);
+                $colPerc      = $pick(['iva_percibido', 'percepcion_iva', 'monto_percepcion']);
+                $colPlazo     = $pick(['plazo_credito', 'dias_credito', 'periodo_plazo', 'plazo']);
+                $colJson      = $pick(['json_dte', 'dte_json', 'documento_json', 'payload_json', 'json']);
+
+                $qb = $conn->table(DB::raw("`{$schemaDestino}`.`facturas_dte`"));
+
+                if ($colEmpresa) {
+                    $qb->where($colEmpresa, $idEmpresa);
                 }
-                return null;
-            };
+                if ($colFecha) {
+                    $qb->whereBetween(DB::raw("DATE(`{$colFecha}`)"), [$fechaInicio, $fechaFin]);
+                }
 
-            $colId        = $pick(['id', 'id_factura_dte', 'id_dte', 'id_factura']);
-            $colEmpresa   = $pick(['id_empresa', 'empresa_id', 'id_emisor', 'emisor_id']);
-            $colFecha     = $pick(['fecha_emision', 'fecha_facturacion', 'fecha_documento', 'fecha', 'created_at']);
-            $colCondicion = $pick(['condicion_operacion', 'condicion_pago', 'condicion']);
-            $colEstado    = $pick(['estado', 'estado_mh', 'estado_dte']);
-            $colInvalid   = $pick(['invalidado', 'anulado', 'eliminado']);
-            $colTipo      = $pick(['tipo_dte', 'tipo_documento', 'cod_dte']);
-            $colControl   = $pick(['numero_control', 'dte_numero_control', 'num_control']);
-            $colUuid      = $pick(['codigo_generacion', 'dte_codigo_generacion', 'uuid']);
-            $colOrden     = $pick(['id_orden_despacho', 'orden_despacho_id', 'id_orden']);
-            $colClienteId = $pick(['id_cliente', 'id_cliente_origen', 'cliente_id', 'id_receptor']);
-            $colCliNom    = $pick(['cliente_nombre', 'receptor_nombre', 'nombre_receptor', 'razon_social_receptor', 'nombre_cliente']);
-            $colCliNrc    = $pick(['cliente_nrc', 'receptor_nrc', 'nrc_receptor', 'nrc']);
-            $colCliDoc    = $pick(['cliente_num_documento', 'receptor_num_documento', 'receptor_nit', 'cliente_nit', 'num_documento_receptor', 'documento_receptor']);
-            $colTotal     = $pick(['total_pagar', 'monto_total_operacion', 'total_venta', 'monto_total', 'total']);
-            $colGravado   = $pick(['total_gravada', 'total_gravado', 'subtotal_gravado', 'subtotal']);
-            $colExento    = $pick(['total_exenta', 'total_exento']);
-            $colNoSuj     = $pick(['total_no_sujeta', 'total_no_sujeto']);
-            $colIva       = $pick(['total_iva', 'iva', 'monto_iva']);
-            $colRet       = $pick(['iva_retenido', 'retencion_iva', 'monto_retencion']);
-            $colPerc      = $pick(['iva_percibido', 'percepcion_iva', 'monto_percepcion']);
-            $colPlazo     = $pick(['plazo_credito', 'dias_credito', 'periodo_plazo', 'plazo']);
-            $colJson      = $pick(['json_dte', 'dte_json', 'documento_json', 'payload_json', 'json']);
+                $estadosPermitidos = ['PROCESADO', 'CERTIFICADO', 'RECIBIDO', 'EMITIDO', 'ACEPTADO', 'INVALIDADO', 'ANULADO'];
+                if ($incluirPendientesPrueba) {
+                    $estadosPermitidos = array_merge($estadosPermitidos, ['PENDIENTE', 'BORRADOR', 'FIRMADO', 'CREADO']);
+                }
+                if ($colEstado) {
+                    $qb->whereIn(DB::raw("UPPER(TRIM(`{$colEstado}`))"), $estadosPermitidos);
+                }
 
-            $qb = DB::table(DB::raw("`{$schemaDestino}`.`facturas_dte`"));
+                $filas = $qb->get();
+                $docs = [];
 
-            if ($colEmpresa) {
-                $qb->where($colEmpresa, $idEmpresa);
-            }
-            if ($colFecha) {
-                $qb->whereBetween(DB::raw("DATE(`{$colFecha}`)"), [$fechaInicio, $fechaFin]);
-            }
-
-            $estadosPermitidos = ['PROCESADO', 'CERTIFICADO', 'RECIBIDO', 'EMITIDO', 'ACEPTADO', 'INVALIDADO', 'ANULADO'];
-            if ($incluirPendientesPrueba) {
-                $estadosPermitidos = array_merge($estadosPermitidos, ['PENDIENTE', 'BORRADOR', 'FIRMADO', 'CREADO']);
-            }
-            if ($colEstado) {
-                $qb->whereIn(DB::raw("UPPER(TRIM(`{$colEstado}`))"), $estadosPermitidos);
-            }
-
-            $filas = $qb->get();
-            $docs = [];
-
-            foreach ($filas as $f) {
-                $arr = (array) $f;
-                $jsonParsed = [];
-                if ($colJson && !empty($arr[$colJson]) && is_string($arr[$colJson])) {
-                    $decoded = json_decode($arr[$colJson], true);
-                    if (is_array($decoded)) {
-                        $jsonParsed = $decoded;
+                foreach ($filas as $f) {
+                    $arr = (array) $f;
+                    $jsonParsed = [];
+                    if ($colJson && !empty($arr[$colJson]) && is_string($arr[$colJson])) {
+                        $decoded = json_decode($arr[$colJson], true);
+                        if (is_array($decoded)) {
+                            $jsonParsed = $decoded;
+                        }
                     }
+
+                    $estadoVal = $colEstado ? strtoupper(trim((string) ($arr[$colEstado] ?? 'PROCESADO'))) : 'PROCESADO';
+                    $esInvalidado = ($colInvalid && !empty($arr[$colInvalid]))
+                        || in_array($estadoVal, ['INVALIDADO', 'ANULADO'], true);
+
+                    $condVal = $colCondicion && isset($arr[$colCondicion])
+                        ? (int) $arr[$colCondicion]
+                        : (int) ($jsonParsed['resumen']['condicionOperacion'] ?? 1);
+
+                    $tipoVal = $colTipo && !empty($arr[$colTipo])
+                        ? str_pad((string) $arr[$colTipo], 2, '0', STR_PAD_LEFT)
+                        : str_pad((string) ($jsonParsed['identificacion']['tipoDte'] ?? '03'), 2, '0', STR_PAD_LEFT);
+
+                    $totalPagar = $colTotal && isset($arr[$colTotal])
+                        ? (float) $arr[$colTotal]
+                        : (float) ($jsonParsed['resumen']['montoTotalOperacion'] ?? $jsonParsed['resumen']['totalPagar'] ?? 0);
+
+                    $totalGrav = $colGravado && isset($arr[$colGravado])
+                        ? (float) $arr[$colGravado]
+                        : (float) ($jsonParsed['resumen']['totalGravada'] ?? 0);
+
+                    $cliNom = $colCliNom && !empty($arr[$colCliNom])
+                        ? (string) $arr[$colCliNom]
+                        : (string) ($jsonParsed['receptor']['nombre'] ?? '');
+
+                    $cliNrc = $colCliNrc && !empty($arr[$colCliNrc])
+                        ? (string) $arr[$colCliNrc]
+                        : (string) ($jsonParsed['receptor']['nrc'] ?? '');
+
+                    $cliDoc = $colCliDoc && !empty($arr[$colCliDoc])
+                        ? (string) $arr[$colCliDoc]
+                        : (string) ($jsonParsed['receptor']['nit'] ?? $jsonParsed['receptor']['numDocumento'] ?? '');
+
+                    $fechaVal = $colFecha && !empty($arr[$colFecha])
+                        ? substr((string) $arr[$colFecha], 0, 10)
+                        : (string) ($jsonParsed['identificacion']['fecEmi'] ?? now()->toDateString());
+
+                    $docs[] = [
+                        '_dte_row_id'           => $colId ? ($arr[$colId] ?? null) : null,
+                        'tipo_dte'              => $tipoVal,
+                        'numero_control'        => $colControl ? trim((string) ($arr[$colControl] ?? '')) : (string) ($jsonParsed['identificacion']['numeroControl'] ?? ''),
+                        'codigo_generacion'     => $colUuid ? strtoupper(trim((string) ($arr[$colUuid] ?? ''))) : strtoupper((string) ($jsonParsed['identificacion']['codigoGeneracion'] ?? '')),
+                        'fecha_emision'         => $fechaVal,
+                        'condicion_operacion'   => $condVal,
+                        'estado_mh'             => $estadoVal,
+                        'invalidado'            => $esInvalidado,
+                        'id_orden_despacho'     => $colOrden ? ($arr[$colOrden] ?? null) : null,
+                        'id_cliente_origen'     => $colClienteId ? ($arr[$colClienteId] ?? null) : null,
+                        'cliente_nombre'        => $cliNom,
+                        'cliente_nrc'           => $cliNrc,
+                        'cliente_num_documento' => $cliDoc,
+                        'total_gravado'         => $totalGrav,
+                        'total_exento'          => $colExento ? (float) ($arr[$colExento] ?? 0) : (float) ($jsonParsed['resumen']['totalExenta'] ?? 0),
+                        'total_no_sujeto'       => $colNoSuj ? (float) ($arr[$colNoSuj] ?? 0) : (float) ($jsonParsed['resumen']['totalNoSuj'] ?? 0),
+                        'total_iva'             => $colIva ? (float) ($arr[$colIva] ?? 0) : (float) ($jsonParsed['resumen']['totalIva'] ?? 0),
+                        'retencion_iva'         => $colRet ? (float) ($arr[$colRet] ?? 0) : (float) ($jsonParsed['resumen']['ivaRete1'] ?? 0),
+                        'percepcion_iva'        => $colPerc ? (float) ($arr[$colPerc] ?? 0) : (float) ($jsonParsed['resumen']['ivaPerci1'] ?? 0),
+                        'total_pagar'           => $totalPagar,
+                        'plazo_credito'         => $colPlazo ? (int) ($arr[$colPlazo] ?? 0) : 0,
+                    ];
                 }
 
-                $estadoVal = $colEstado ? strtoupper(trim((string) ($arr[$colEstado] ?? 'PROCESADO'))) : 'PROCESADO';
-                $esInvalidado = ($colInvalid && !empty($arr[$colInvalid]))
-                    || in_array($estadoVal, ['INVALIDADO', 'ANULADO'], true);
-
-                $condVal = $colCondicion && isset($arr[$colCondicion])
-                    ? (int) $arr[$colCondicion]
-                    : (int) ($jsonParsed['resumen']['condicionOperacion'] ?? 1);
-
-                $tipoVal = $colTipo && !empty($arr[$colTipo])
-                    ? str_pad((string) $arr[$colTipo], 2, '0', STR_PAD_LEFT)
-                    : str_pad((string) ($jsonParsed['identificacion']['tipoDte'] ?? '03'), 2, '0', STR_PAD_LEFT);
-
-                $totalPagar = $colTotal && isset($arr[$colTotal])
-                    ? (float) $arr[$colTotal]
-                    : (float) ($jsonParsed['resumen']['montoTotalOperacion'] ?? $jsonParsed['resumen']['totalPagar'] ?? 0);
-
-                $totalGrav = $colGravado && isset($arr[$colGravado])
-                    ? (float) $arr[$colGravado]
-                    : (float) ($jsonParsed['resumen']['totalGravada'] ?? 0);
-
-                $cliNom = $colCliNom && !empty($arr[$colCliNom])
-                    ? (string) $arr[$colCliNom]
-                    : (string) ($jsonParsed['receptor']['nombre'] ?? '');
-
-                $cliNrc = $colCliNrc && !empty($arr[$colCliNrc])
-                    ? (string) $arr[$colCliNrc]
-                    : (string) ($jsonParsed['receptor']['nrc'] ?? '');
-
-                $cliDoc = $colCliDoc && !empty($arr[$colCliDoc])
-                    ? (string) $arr[$colCliDoc]
-                    : (string) ($jsonParsed['receptor']['nit'] ?? $jsonParsed['receptor']['numDocumento'] ?? '');
-
-                $fechaVal = $colFecha && !empty($arr[$colFecha])
-                    ? substr((string) $arr[$colFecha], 0, 10)
-                    : (string) ($jsonParsed['identificacion']['fecEmi'] ?? now()->toDateString());
-
-                $docs[] = [
-                    '_dte_row_id'           => $colId ? ($arr[$colId] ?? null) : null,
-                    'tipo_dte'              => $tipoVal,
-                    'numero_control'        => $colControl ? trim((string) ($arr[$colControl] ?? '')) : (string) ($jsonParsed['identificacion']['numeroControl'] ?? ''),
-                    'codigo_generacion'     => $colUuid ? strtoupper(trim((string) ($arr[$colUuid] ?? ''))) : strtoupper((string) ($jsonParsed['identificacion']['codigoGeneracion'] ?? '')),
-                    'fecha_emision'         => $fechaVal,
-                    'condicion_operacion'   => $condVal,
-                    'estado_mh'             => $estadoVal,
-                    'invalidado'            => $esInvalidado,
-                    'id_orden_despacho'     => $colOrden ? ($arr[$colOrden] ?? null) : null,
-                    'id_cliente_origen'     => $colClienteId ? ($arr[$colClienteId] ?? null) : null,
-                    'cliente_nombre'        => $cliNom,
-                    'cliente_nrc'           => $cliNrc,
-                    'cliente_num_documento' => $cliDoc,
-                    'total_gravado'         => $totalGrav,
-                    'total_exento'          => $colExento ? (float) ($arr[$colExento] ?? 0) : (float) ($jsonParsed['resumen']['totalExenta'] ?? 0),
-                    'total_no_sujeto'       => $colNoSuj ? (float) ($arr[$colNoSuj] ?? 0) : (float) ($jsonParsed['resumen']['totalNoSuj'] ?? 0),
-                    'total_iva'             => $colIva ? (float) ($arr[$colIva] ?? 0) : (float) ($jsonParsed['resumen']['totalIva'] ?? 0),
-                    'retencion_iva'         => $colRet ? (float) ($arr[$colRet] ?? 0) : (float) ($jsonParsed['resumen']['ivaRete1'] ?? 0),
-                    'percepcion_iva'        => $colPerc ? (float) ($arr[$colPerc] ?? 0) : (float) ($jsonParsed['resumen']['ivaPerci1'] ?? 0),
-                    'total_pagar'           => $totalPagar,
-                    'plazo_credito'         => $colPlazo ? (int) ($arr[$colPlazo] ?? 0) : 0,
+                return [
+                    'ok'     => true,
+                    'fuente' => "BD_DIRECTA ({$nombreConn}: {$schemaDestino}.facturas_dte)",
+                    'data'   => $docs,
                 ];
+            } catch (\Throwable $e) {
+                $erroresConexion[] = "{$nombreConn}: " . $e->getMessage();
             }
-
-            return [
-                'ok'     => true,
-                'fuente' => "BD_DIRECTA ({$schemaDestino}.facturas_dte)",
-                'data'   => $docs,
-            ];
-        } catch (\Throwable $e) {
-            return [
-                'ok'    => false,
-                'error' => $e->getMessage(),
-            ];
         }
+
+        return [
+            'ok'    => false,
+            'error' => implode(' | ', $erroresConexion),
+        ];
     }
 
     /**
