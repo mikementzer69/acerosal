@@ -11,6 +11,7 @@ use App\Services\Cxc\CxcService;
 use App\Services\SimpleXlsxExporter;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 
 class CxcPagoController extends Controller
 {
@@ -42,7 +43,20 @@ class CxcPagoController extends Controller
         $clientes = Cliente::where('estado', '!=', 'ELIMINADO')->orderBy('nombre')->get();
         $formasPago = CxcPago::FORMAS_PAGO;
 
-        return view('cxc.pagos.index', compact('reporte', 'clientes', 'formasPago'));
+        $perPage = in_array((int) $request->per_page, [10, 15, 25, 50, 100], true) ? (int) $request->per_page : 15;
+        $currentPage = LengthAwarePaginator::resolveCurrentPage();
+        $coleccionPagos = $reporte['pagos'];
+        $slice = $coleccionPagos->slice(($currentPage - 1) * $perPage, $perPage)->values();
+
+        $pagosPaginados = new LengthAwarePaginator(
+            $slice,
+            $coleccionPagos->count(),
+            $perPage,
+            $currentPage,
+            ['path' => $request->url(), 'query' => $request->query()]
+        );
+
+        return view('cxc.pagos.index', compact('reporte', 'pagosPaginados', 'perPage', 'clientes', 'formasPago'));
     }
 
     /**

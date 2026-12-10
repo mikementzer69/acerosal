@@ -129,7 +129,7 @@ class CxcController extends Controller
             $query->whereDate('fecha_emision', '<=', $request->fecha_fin);
         }
 
-        $perPage = in_array((int) $request->per_page, [15, 25, 50, 100], true) ? (int) $request->per_page : 20;
+        $perPage = in_array((int) $request->per_page, [10, 15, 25, 50, 100], true) ? (int) $request->per_page : 15;
         $cuentas = $query->orderBy('fecha_vencimiento', 'asc')
             ->orderBy('id_cxc', 'desc')
             ->paginate($perPage)
@@ -145,7 +145,8 @@ class CxcController extends Controller
             'clientes',
             'vendedores',
             'tiposDocumento',
-            'estadoFiltro'
+            'estadoFiltro',
+            'perPage'
         ));
     }
 

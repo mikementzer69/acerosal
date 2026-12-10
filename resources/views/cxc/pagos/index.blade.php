@@ -94,6 +94,14 @@
                 <input type="checkbox" name="incluir_anulados" id="chkAnul" value="1" {{ $f['incluir_anulados'] ? 'checked' : '' }}>
                 <label for="chkAnul" style="margin: 0 !important; cursor: pointer;">Incluir Anulados</label>
             </div>
+            <div>
+                <label>Mostrar:</label>
+                <select name="per_page" class="search-input" style="min-width: 85px;" onchange="this.form.submit()">
+                    @foreach([10, 15, 25, 50, 100] as $n)
+                        <option value="{{ $n }}" {{ (int)($perPage ?? 15) === $n ? 'selected' : '' }}>{{ $n }} filas</option>
+                    @endforeach
+                </select>
+            </div>
             <button type="submit" class="btn-primary"><i class="fa-solid fa-magnifying-glass"></i> Consultar</button>
         </div>
     </form>
@@ -115,7 +123,7 @@
                 </tr>
             </thead>
             <tbody>
-                @forelse($reporte['pagos'] as $p)
+                @forelse($pagosPaginados as $p)
                     <tr style="{{ $p->estado === 'ANULADO' ? 'opacity: 0.55; text-decoration: line-through;' : '' }}">
                         <td style="font-weight: 800;">
                             <a href="{{ route('cxc.pagos.show', $p->id_pago) }}" style="color: #38bdf8; text-decoration: none;">
@@ -161,6 +169,8 @@
             </tbody>
         </table>
     </div>
+
+    @include('cxc.partials.paginacion', ['paginator' => $pagosPaginados, 'etiqueta' => 'recibos'])
 </div>
 
 <script>

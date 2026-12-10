@@ -103,6 +103,14 @@
                 <input type="checkbox" name="solo_vencidas" id="chkSoloVenc" value="1" {{ $f['solo_vencidas'] ? 'checked' : '' }}>
                 <label for="chkSoloVenc" style="margin: 0 !important; cursor: pointer;">Solo facturas vencidas</label>
             </div>
+            <div>
+                <label>Mostrar:</label>
+                <select name="per_page" class="search-input" style="min-width: 85px;" onchange="this.form.submit()">
+                    @foreach([10, 15, 25, 50, 100] as $n)
+                        <option value="{{ $n }}" {{ (int)($perPage ?? 15) === $n ? 'selected' : '' }}>{{ $n }} clientes</option>
+                    @endforeach
+                </select>
+            </div>
             <button type="submit" class="btn-primary"><i class="fa-solid fa-filter"></i> Calcular</button>
         </div>
     </form>
@@ -125,7 +133,7 @@
                 </tr>
             </thead>
             <tbody>
-                @forelse($reporte['clientes'] as $idx => $cli)
+                @forelse($clientesPaginados as $idx => $cli)
                     <tr>
                         <td style="text-align: center;">
                             <button type="button" onclick="toggleDetalleAntiguedad({{ $idx }})"
@@ -217,6 +225,8 @@
             @endif
         </table>
     </div>
+
+    @include('cxc.partials.paginacion', ['paginator' => $clientesPaginados, 'etiqueta' => 'clientes con saldo'])
 </div>
 
 <script>

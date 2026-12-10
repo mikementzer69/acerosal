@@ -232,7 +232,16 @@
 
             <div>
                 <label>N° Doc / Control:</label>
-                <input type="text" name="busqueda" value="{{ request('busqueda') }}" class="search-input" placeholder="Ej. CCF 135, INI-..." style="width: 155px;">
+                <input type="text" name="busqueda" value="{{ request('busqueda') }}" class="search-input" placeholder="Ej. CCF 135, INI-..." style="width: 150px;">
+            </div>
+
+            <div>
+                <label>Mostrar:</label>
+                <select name="per_page" class="search-input" style="min-width: 85px;" onchange="this.form.submit()">
+                    @foreach([10, 15, 25, 50, 100] as $n)
+                        <option value="{{ $n }}" {{ (int)($perPage ?? 15) === $n ? 'selected' : '' }}>{{ $n }} filas</option>
+                    @endforeach
+                </select>
             </div>
 
             <button type="submit" class="btn-primary">
@@ -356,9 +365,7 @@
         </table>
     </div>
 
-    <div class="erp-pagination">
-        {{ $cuentas->links('pagination::bootstrap-5') }}
-    </div>
+    @include('cxc.partials.paginacion', ['paginator' => $cuentas, 'etiqueta' => 'documentos'])
 </div>
 
 <script>

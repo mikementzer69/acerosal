@@ -8,6 +8,7 @@ use App\Services\Cxc\CxcService;
 use App\Services\SimpleXlsxExporter;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 
 class CxcReporteController extends Controller
@@ -33,7 +34,20 @@ class CxcReporteController extends Controller
         $clientes = Cliente::where('estado', '!=', 'ELIMINADO')->orderBy('nombre')->get();
         $vendedores = DB::table('usuarios')->where('inactivo', 0)->orderBy('nombre')->get(['id_usuario', 'nombre', 'apellidos']);
 
-        return view('cxc.reportes.antiguedad', compact('reporte', 'clientes', 'vendedores'));
+        $perPage = in_array((int) $request->per_page, [10, 15, 25, 50, 100], true) ? (int) $request->per_page : 15;
+        $currentPage = LengthAwarePaginator::resolveCurrentPage();
+        $todosClientes = $reporte['clientes'];
+        $slice = array_slice($todosClientes, ($currentPage - 1) * $perPage, $perPage);
+
+        $clientesPaginados = new LengthAwarePaginator(
+            $slice,
+            count($todosClientes),
+            $perPage,
+            $currentPage,
+            ['path' => $request->url(), 'query' => $request->query()]
+        );
+
+        return view('cxc.reportes.antiguedad', compact('reporte', 'clientesPaginados', 'perPage', 'clientes', 'vendedores'));
     }
 
     /**
@@ -177,13 +191,44 @@ class CxcReporteController extends Controller
     {
         $idCli = $idCliente ?: ($request->filled('id_cliente') ? (int) $request->id_cliente : null);
         $clientes = Cliente::where('estado', '!=', 'ELIMINADO')->orderBy('nombre')->get();
+        $perPage = in_array((int) $request->per_page, [10, 15, 25, 50, 100], true) ? (int) $request->per_page : 15;
 
         $estado = null;
+        $facturasPaginadas = null;
+        $movimientosPaginados = null;
+
         if ($idCli) {
             $estado = $this->cxcService->construirEstadoCuentaCliente($idCli, $request->all(), $this->idEmpresa());
+
+            $pageFact = LengthAwarePaginator::resolveCurrentPage('page_facturas');
+            $colFact = $estado['facturas_pendientes'];
+            $facturasPaginadas = new LengthAwarePaginator(
+                $colFact->slice(($pageFact - 1) * $perPage, $perPage)->values(),
+                $colFact->count(),
+                $perPage,
+                $pageFact,
+                ['path' => $request->url(), 'query' => $request->query(), 'pageName' => 'page_facturas']
+            );
+
+            $pageMov = LengthAwarePaginator::resolveCurrentPage('page_movs');
+            $arrMov = $estado['movimientos'];
+            $movimientosPaginados = new LengthAwarePaginator(
+                array_slice($arrMov, ($pageMov - 1) * $perPage, $perPage),
+                count($arrMov),
+                $perPage,
+                $pageMov,
+                ['path' => $request->url(), 'query' => $request->query(), 'pageName' => 'page_movs']
+            );
         }
 
-        return view('cxc.reportes.estado_cuenta', compact('clientes', 'estado', 'idCli'));
+        return view('cxc.reportes.estado_cuenta', compact(
+            'clientes',
+            'estado',
+            'idCli',
+            'perPage',
+            'facturasPaginadas',
+            'movimientosPaginados'
+        ));
     }
 
     /**

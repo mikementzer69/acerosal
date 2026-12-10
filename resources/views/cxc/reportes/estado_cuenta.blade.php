@@ -60,6 +60,14 @@
                 <label>Movimientos Hasta:</label>
                 <input type="date" name="fecha_fin" value="{{ $estado['filtros']['fecha_fin'] ?? now()->toDateString() }}" class="search-input">
             </div>
+            <div>
+                <label>Mostrar:</label>
+                <select name="per_page" class="search-input" style="min-width: 85px;" onchange="this.form.submit()">
+                    @foreach([10, 15, 25, 50, 100] as $n)
+                        <option value="{{ $n }}" {{ (int)($perPage ?? 15) === $n ? 'selected' : '' }}>{{ $n }} filas</option>
+                    @endforeach
+                </select>
+            </div>
             <button type="submit" class="btn-primary">
                 <i class="fa-solid fa-magnifying-glass"></i> Ver Estado de Cuenta
             </button>
@@ -115,7 +123,7 @@
         <h3 style="font-size: 15.5px; color: #0f172a; margin-bottom: 8px;">
             <i class="fa-solid fa-file-invoice-dollar"></i> 1. Documentos Pendientes de Pago
         </h3>
-        <div class="erp-table-container" style="margin-bottom: 26px;">
+        <div class="erp-table-container" style="margin-bottom: 10px;">
             <table class="erp-table">
                 <thead>
                     <tr>
@@ -130,7 +138,7 @@
                     </tr>
                 </thead>
                 <tbody>
-                    @forelse($estado['facturas_pendientes'] as $fp)
+                    @forelse($facturasPaginadas as $fp)
                         <tr>
                             <td style="font-weight: 700;">
                                 <a href="{{ route('cxc.cuentas.show', $fp->id_cxc) }}" style="color: #38bdf8; text-decoration: none;">
@@ -161,6 +169,7 @@
                 </tbody>
             </table>
         </div>
+        @include('cxc.partials.paginacion', ['paginator' => $facturasPaginadas, 'etiqueta' => 'facturas pendientes'])
 
         {{-- SECCIÓN 2: AUXILIAR HISTÓRICO DE MOVIMIENTOS --}}
         <h3 style="font-size: 15.5px; color: #0f172a; margin-bottom: 8px;">
@@ -180,6 +189,7 @@
                     </tr>
                 </thead>
                 <tbody>
+                    @if(($movimientosPaginados->currentPage() ?? 1) === 1)
                     <tr style="font-weight: 700;">
                         <td style="color: #93c5fd;">{{ $estado['filtros']['fecha_inicio_fmt'] }}</td>
                         <td style="color: #38bdf8;">SALDO ANT.</td>
@@ -189,7 +199,8 @@
                         <td style="text-align: right; color: #94a3b8;">$0.00</td>
                         <td style="text-align: right; color: #fbbf24; font-weight: 800;">${{ number_format($estado['saldo_inicial'], 2) }}</td>
                     </tr>
-                    @foreach($estado['movimientos'] as $mov)
+                    @endif
+                    @foreach($movimientosPaginados as $mov)
                         <tr>
                             <td style="color: #f8fafc;">{{ $mov['fecha'] }}</td>
                             <td style="font-weight: 700;">
@@ -223,6 +234,7 @@
                 </tfoot>
             </table>
         </div>
+        @include('cxc.partials.paginacion', ['paginator' => $movimientosPaginados, 'etiqueta' => 'movimientos del período'])
     @endif
 </div>
 
