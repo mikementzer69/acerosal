@@ -141,7 +141,8 @@ class CxcService
         $clientesPorDoc = [];
         $clientesPorNombre = [];
 
-        foreach ($todosClientes as $cli) {
+        $indexarCliente = function (Cliente $cli) use (&$clientesPorId, &$clientesPorNrc, &$clientesPorDoc, &$clientesPorNombre) {
+            $clientesPorId->put((int) $cli->id_cliente, $cli);
             $nrcLimpio = preg_replace('/[^A-Za-z0-9]/', '', (string) ($cli->nrc ?? ''));
             if ($nrcLimpio !== '') {
                 $clientesPorNrc[$nrcLimpio] = $cli;
@@ -156,7 +157,21 @@ class CxcService
             if ($nomKey !== '') {
                 $clientesPorNombre[$nomKey] = $cli;
             }
+        };
+
+        foreach ($todosClientes as $cli) {
+            $indexarCliente($cli);
         }
+
+        // Mapa de vendedores por nombre completo para vincular vendedor_nombre cuando la orden histórica ya no exista
+        $vendedoresPorNombre = [];
+        foreach (DB::table('usuarios')->get(['id_usuario', 'nombre', 'apellidos']) as $u) {
+            $full = mb_strtoupper(preg_replace('/\s+/', ' ', trim(($u->nombre ?? '') . ' ' . ($u->apellidos ?? ''))), 'UTF-8');
+            if ($full !== '') {
+                $vendedoresPorNombre[$full] = (int) $u->id_usuario;
+            }
+        }
+        $clientesAutocreados = 0;
 
         $idsOrden = [];
         $uuids = [];
@@ -317,9 +332,17 @@ class CxcService
 
             $cliente = $this->resolverClienteDesdeDte($doc, $orden, $clientesPorId, $clientesPorNrc, $clientesPorDoc, $clientesPorNombre);
             if (!$cliente) {
+                // Auto-registrar el cliente en acerosal.clientes a partir de los datos fiscales completos del DTE
+                $cliente = $this->crearClienteDesdeReceptorDte($doc);
+                if ($cliente) {
+                    $indexarCliente($cliente);
+                    $clientesAutocreados++;
+                }
+            }
+            if (!$cliente) {
                 $resultado['omitidos_sin_cli']++;
                 $nomRef = trim((string) ($doc['cliente_nombre'] ?? 'Desconocido'));
-                $resultado['alertas'][] = "DTE {$control} ({$nomRef}) omitido: no se encontró coincidencia en el catálogo de Clientes.";
+                $resultado['alertas'][] = "DTE {$control} ({$nomRef}) omitido: sin datos de cliente.";
                 continue;
             }
 
@@ -342,8 +365,17 @@ class CxcService
                 ? Carbon::parse($doc['fecha_vencimiento'])->startOfDay()
                 : $fechaEmision->copy()->addDays($diasCredito);
 
-            $docCorto = $this->formatearDocumentoCorto($tipoDte, $control);
+            $docCorto = $this->formatearDocumentoCorto(
+                $tipoDte,
+                $control,
+                $doc['correlativo'] ?? null,
+                $doc['numero_orden_origen'] ?? ($orden?->numero_orden ?? null)
+            );
             $idVendedor = $orden?->id_usuario ?? null;
+            if (!$idVendedor && !empty($doc['vendedor_nombre'])) {
+                $vendKey = mb_strtoupper(preg_replace('/\s+/', ' ', trim((string) $doc['vendedor_nombre'])), 'UTF-8');
+                $idVendedor = $vendedoresPorNombre[$vendKey] ?? null;
+            }
 
             DB::transaction(function () use (
                 $idEmpresa,
@@ -500,16 +532,16 @@ class CxcService
         }
 
         $resultado['mensaje'] = sprintf(
-            'Sincronización completada vía %s (%d docs leídos: %d A Crédito, %d Contado) → %d nuevos importados, %d notas de crédito, %d anulaciones, %d ya existían, %d sin cliente coincidente.',
+            'Sincronización completada vía %s (%d docs leídos: %d A Crédito, %d Contado) → %d nuevos importados, %d clientes nuevos sincronizados, %d notas de crédito, %d anulaciones, %d ya existían.',
             $resultado['fuente'],
             count($rawDocs),
             $conteoCreditoApi,
             $conteoContado,
             $resultado['nuevos_cargos'],
+            $clientesAutocreados,
             $resultado['notas_credito'],
             $resultado['anulados'],
-            $resultado['ya_existentes'],
-            $resultado['omitidos_sin_cli']
+            $resultado['ya_existentes']
         );
 
         return $resultado;
@@ -1357,6 +1389,10 @@ class CxcService
         if ($docLimpio !== '' && isset($clientesPorDoc[$docLimpio])) {
             return $clientesPorDoc[$docLimpio];
         }
+        $nitLimpio = preg_replace('/[^A-Za-z0-9]/', '', (string) ($doc['cliente_nit'] ?? ''));
+        if ($nitLimpio !== '' && isset($clientesPorDoc[$nitLimpio])) {
+            return $clientesPorDoc[$nitLimpio];
+        }
         $nomKey = mb_strtoupper(trim((string) ($doc['cliente_nombre'] ?? '')), 'UTF-8');
         if ($nomKey !== '' && isset($clientesPorNombre[$nomKey])) {
             return $clientesPorNombre[$nomKey];
@@ -1365,7 +1401,78 @@ class CxcService
         return null;
     }
 
-    protected function formatearDocumentoCorto(string $tipoDte, string $numeroControl): string
+    /**
+     * Crea automáticamente el cliente en `acerosal.clientes` a partir de los campos receptor_* del DTE
+     * cuando una factura a crédito pertenece a un cliente que aún no estaba en el catálogo local.
+     */
+    protected function crearClienteDesdeReceptorDte(array $doc): ?Cliente
+    {
+        $nombre = trim((string) ($doc['cliente_nombre'] ?? ''));
+        if ($nombre === '') {
+            $nombre = 'CONSUMIDOR FINAL';
+        }
+
+        $digitsNit = preg_replace('/\D/', '', (string) ($doc['cliente_nit'] ?? $doc['cliente_num_documento'] ?? ''));
+        $nitFormateado = null;
+        $docFormateado = null;
+
+        if (strlen($digitsNit) === 14) {
+            $nitFormateado = substr($digitsNit, 0, 4) . '-' . substr($digitsNit, 4, 6) . '-' . substr($digitsNit, 10, 3) . '-' . substr($digitsNit, 13, 1);
+            $docFormateado = $nitFormateado;
+        } elseif (strlen($digitsNit) === 9) {
+            $docFormateado = substr($digitsNit, 0, 8) . '-' . substr($digitsNit, 8, 1);
+            $nitFormateado = $docFormateado;
+        }
+
+        $nrcFormateado = null;
+        $digitsNrc = preg_replace('/\D/', '', (string) ($doc['cliente_nrc'] ?? ''));
+        if (strlen($digitsNrc) >= 2 && strlen($digitsNrc) <= 8) {
+            $nrcFormateado = substr($digitsNrc, 0, -1) . '-' . substr($digitsNrc, -1);
+        }
+
+        $esJuridico = (strlen($digitsNit) === 14 && preg_match('/\b(S\.?A\.?|DE\s+C\.?V\.?|LTDA|SOCIEDAD|EMPRESA|TALLER|INVERSIONES|CORPORACION|GRUPO)\b/iu', $nombre));
+        $tipoContrib = strtoupper(trim((string) ($doc['cliente_tipo_contribuyente'] ?? 'O')));
+        if (!in_array($tipoContrib, ['O', 'P', 'M', 'G'], true)) {
+            $tipoContrib = 'O';
+        }
+
+        $nextId = ((int) Cliente::max('id_cliente')) + 1;
+        $codigo = 'CLI-' . str_pad((string) $nextId, 5, '0', STR_PAD_LEFT);
+        while (Cliente::where('codigo', $codigo)->exists()) {
+            $nextId++;
+            $codigo = 'CLI-' . str_pad((string) $nextId, 5, '0', STR_PAD_LEFT);
+        }
+
+        return Cliente::create([
+            'codigo'             => $codigo,
+            'nombre'             => mb_substr($nombre, 0, 150, 'UTF-8'),
+            'nombre_comercial'   => mb_substr(trim((string) ($doc['cliente_nombre_comercial'] ?? $nombre)), 0, 150, 'UTF-8') ?: null,
+            'tipo_cliente'       => $esJuridico ? 'JURIDICO' : 'NATURAL',
+            'documento'          => $docFormateado,
+            'nit'                => $nitFormateado,
+            'nrc'                => $nrcFormateado,
+            'telefono'           => mb_substr(trim((string) ($doc['cliente_telefono'] ?? '')), 0, 25, 'UTF-8') ?: null,
+            'correo'             => mb_substr(trim((string) ($doc['cliente_correo'] ?? '')), 0, 120, 'UTF-8') ?: null,
+            'direccion'          => trim((string) ($doc['cliente_direccion'] ?? '')) ?: null,
+            'ciudad'             => mb_substr(trim((string) ($doc['cliente_municipio'] ?? '')), 0, 80, 'UTF-8') ?: null,
+            'departamento'       => mb_substr(trim((string) ($doc['cliente_departamento'] ?? '')), 0, 80, 'UTF-8') ?: null,
+            'pais'               => 'El Salvador',
+            'limite_credito'     => 0.00,
+            'dias_credito'       => 30,
+            'origen'             => 'N',
+            'tipo_contribuyente' => $tipoContrib,
+            'exento'             => !empty($doc['cliente_es_exento']) ? '1' : '0',
+            'notas'              => 'Importado automáticamente desde Facturación Electrónica (DTE)',
+            'estado'             => 'ACTIVO',
+        ]);
+    }
+
+    protected function formatearDocumentoCorto(
+        string $tipoDte,
+        string $numeroControl,
+        $correlativo = null,
+        ?string $ordenOrigen = null
+    ): string
     {
         $prefijo = match ($tipoDte) {
             '01' => 'FE',
@@ -1377,16 +1484,25 @@ class CxcService
         };
 
         if ($numeroControl === '') {
-            return $prefijo;
+            return $correlativo ? "{$prefijo} {$correlativo}" : $prefijo;
         }
 
         if (str_starts_with($numeroControl, 'DTE-ID-') || str_starts_with($numeroControl, 'OD-DTE-')) {
+            if (!empty($correlativo) && !empty($ordenOrigen)) {
+                return "{$prefijo} #{$correlativo} ({$ordenOrigen})";
+            }
+            if (!empty($ordenOrigen)) {
+                return "{$prefijo} ({$ordenOrigen})";
+            }
+            if (!empty($correlativo)) {
+                return "{$prefijo} #{$correlativo}";
+            }
             return "{$prefijo} ({$numeroControl})";
         }
 
         $partes = explode('-', $numeroControl);
-        $correlativo = ltrim((string) end($partes), '0');
-        return $prefijo . ' ' . ($correlativo !== '' ? $correlativo : '0');
+        $corr = ltrim((string) end($partes), '0');
+        return $prefijo . ' ' . ($corr !== '' ? $corr : '0');
     }
 
     /**
@@ -1467,17 +1583,30 @@ class CxcService
                 $colOrden     = $pick(['id_orden_despacho', 'orden_despacho_id', 'id_orden']);
                 $colClienteId = $pick(['id_cliente', 'id_cliente_origen', 'cliente_id', 'id_receptor']);
                 $colCliNom    = $pick(['cliente_nombre', 'receptor_nombre', 'nombre_receptor', 'razon_social_receptor', 'nombre_cliente']);
+                $colCliCom    = $pick(['receptor_nombre_comercial', 'cliente_nombre_comercial', 'nombre_comercial']);
                 $colCliNrc    = $pick(['cliente_nrc', 'receptor_nrc', 'nrc_receptor', 'nrc']);
-                $colCliDoc    = $pick(['cliente_num_documento', 'receptor_num_documento', 'receptor_nit', 'cliente_nit', 'num_documento_receptor', 'documento_receptor']);
+                $colCliDoc    = $pick(['cliente_num_documento', 'receptor_num_documento', 'num_documento_receptor', 'documento_receptor']);
+                $colCliNit    = $pick(['receptor_nit', 'cliente_nit', 'nit_receptor']);
+                $colCliTel    = $pick(['receptor_telefono', 'cliente_telefono']);
+                $colCliCor    = $pick(['receptor_correo', 'cliente_correo']);
+                $colCliDir    = $pick(['receptor_direccion', 'cliente_direccion']);
+                $colCliDep    = $pick(['receptor_departamento_nombre', 'cliente_departamento']);
+                $colCliMun    = $pick(['receptor_municipio_nombre', 'cliente_municipio']);
+                $colCliTipCon = $pick(['receptor_tipo_contribuyente', 'tipo_contribuyente']);
+                $colCliExento = $pick(['receptor_es_exento', 'exento']);
+                $colVendNom   = $pick(['vendedor_nombre', 'nombre_vendedor']);
+                $colOrdOrig   = $pick(['numero_orden_origen', 'no_orden']);
+                $colCorr      = $pick(['correlativo']);
+                $colDocRelNum = $pick(['doc_relacionado_numero', 'numero_documento_relacionado']);
                 $colTotal     = $pick(['total_pagar', 'monto_total_operacion', 'total_venta', 'monto_total', 'total']);
                 $colGravado   = $pick(['total_gravada', 'total_gravado', 'subtotal_gravado', 'subtotal']);
                 $colExento    = $pick(['total_exenta', 'total_exento']);
                 $colNoSuj     = $pick(['total_no_sujeta', 'total_no_sujeto']);
                 $colIva       = $pick(['total_iva', 'iva', 'monto_iva']);
-                $colRet       = $pick(['iva_retenido', 'retencion_iva', 'monto_retencion']);
-                $colPerc      = $pick(['iva_percibido', 'percepcion_iva', 'monto_percepcion']);
+                $colRet       = $pick(['iva_retenido_1', 'iva_retenido', 'retencion_iva', 'monto_retencion']);
+                $colPerc      = $pick(['iva_percibido_1', 'iva_percibido', 'percepcion_iva', 'monto_percepcion']);
                 $colPlazo     = $pick(['plazo_credito', 'dias_credito', 'periodo_plazo', 'plazo']);
-                $colJson      = $pick(['json_dte', 'dte_json', 'documento_json', 'payload_json', 'json']);
+                $colJson      = $pick(['dte_json_original', 'json_dte', 'dte_json', 'documento_json', 'payload_json', 'json']);
 
                 $qb = $conn->table(DB::raw("`{$schemaDestino}`.`facturas_dte`"));
 
@@ -1546,27 +1675,40 @@ class CxcService
                         : (string) ($jsonParsed['identificacion']['fecEmi'] ?? now()->toDateString());
 
                     $docs[] = [
-                        '_dte_row_id'           => $colId ? ($arr[$colId] ?? null) : null,
-                        'tipo_dte'              => $tipoVal,
-                        'numero_control'        => $colControl ? trim((string) ($arr[$colControl] ?? '')) : (string) ($jsonParsed['identificacion']['numeroControl'] ?? ''),
-                        'codigo_generacion'     => $colUuid ? strtoupper(trim((string) ($arr[$colUuid] ?? ''))) : strtoupper((string) ($jsonParsed['identificacion']['codigoGeneracion'] ?? '')),
-                        'fecha_emision'         => $fechaVal,
-                        'condicion_operacion'   => $condVal,
-                        'estado_mh'             => $estadoVal,
-                        'invalidado'            => $esInvalidado,
-                        'id_orden_despacho'     => $colOrden ? ($arr[$colOrden] ?? null) : null,
-                        'id_cliente_origen'     => $colClienteId ? ($arr[$colClienteId] ?? null) : null,
-                        'cliente_nombre'        => $cliNom,
-                        'cliente_nrc'           => $cliNrc,
-                        'cliente_num_documento' => $cliDoc,
-                        'total_gravado'         => $totalGrav,
-                        'total_exento'          => $colExento ? (float) ($arr[$colExento] ?? 0) : (float) ($jsonParsed['resumen']['totalExenta'] ?? 0),
-                        'total_no_sujeto'       => $colNoSuj ? (float) ($arr[$colNoSuj] ?? 0) : (float) ($jsonParsed['resumen']['totalNoSuj'] ?? 0),
-                        'total_iva'             => $colIva ? (float) ($arr[$colIva] ?? 0) : (float) ($jsonParsed['resumen']['totalIva'] ?? 0),
-                        'retencion_iva'         => $colRet ? (float) ($arr[$colRet] ?? 0) : (float) ($jsonParsed['resumen']['ivaRete1'] ?? 0),
-                        'percepcion_iva'        => $colPerc ? (float) ($arr[$colPerc] ?? 0) : (float) ($jsonParsed['resumen']['ivaPerci1'] ?? 0),
-                        'total_pagar'           => $totalPagar,
-                        'plazo_credito'         => $colPlazo ? (int) ($arr[$colPlazo] ?? 0) : 0,
+                        '_dte_row_id'               => $colId ? ($arr[$colId] ?? null) : null,
+                        'tipo_dte'                  => $tipoVal,
+                        'correlativo'               => $colCorr ? ($arr[$colCorr] ?? null) : null,
+                        'numero_orden_origen'       => $colOrdOrig ? trim((string) ($arr[$colOrdOrig] ?? '')) : null,
+                        'vendedor_nombre'           => $colVendNom ? trim((string) ($arr[$colVendNom] ?? '')) : null,
+                        'numero_control'            => $colControl ? trim((string) ($arr[$colControl] ?? '')) : (string) ($jsonParsed['identificacion']['numeroControl'] ?? ''),
+                        'codigo_generacion'         => $colUuid ? strtoupper(trim((string) ($arr[$colUuid] ?? ''))) : strtoupper((string) ($jsonParsed['identificacion']['codigoGeneracion'] ?? '')),
+                        'numero_documento_relacionado' => $colDocRelNum ? trim((string) ($arr[$colDocRelNum] ?? '')) : null,
+                        'fecha_emision'             => $fechaVal,
+                        'condicion_operacion'       => $condVal,
+                        'estado_mh'                 => $estadoVal,
+                        'invalidado'                => $esInvalidado,
+                        'id_orden_despacho'         => $colOrden ? ($arr[$colOrden] ?? null) : null,
+                        'id_cliente_origen'         => $colClienteId ? ($arr[$colClienteId] ?? null) : null,
+                        'cliente_nombre'            => $cliNom,
+                        'cliente_nombre_comercial'  => $colCliCom ? trim((string) ($arr[$colCliCom] ?? '')) : $cliNom,
+                        'cliente_nrc'               => $cliNrc,
+                        'cliente_num_documento'     => $cliDoc,
+                        'cliente_nit'               => $colCliNit ? trim((string) ($arr[$colCliNit] ?? '')) : $cliDoc,
+                        'cliente_telefono'          => $colCliTel ? trim((string) ($arr[$colCliTel] ?? '')) : null,
+                        'cliente_correo'            => $colCliCor ? trim((string) ($arr[$colCliCor] ?? '')) : null,
+                        'cliente_direccion'         => $colCliDir ? trim((string) ($arr[$colCliDir] ?? '')) : null,
+                        'cliente_departamento'      => $colCliDep ? trim((string) ($arr[$colCliDep] ?? '')) : null,
+                        'cliente_municipio'         => $colCliMun ? trim((string) ($arr[$colCliMun] ?? '')) : null,
+                        'cliente_tipo_contribuyente'=> $colCliTipCon ? trim((string) ($arr[$colCliTipCon] ?? 'O')) : 'O',
+                        'cliente_es_exento'         => $colCliExento ? (int) ($arr[$colCliExento] ?? 0) : 0,
+                        'total_gravado'             => $totalGrav,
+                        'total_exento'              => $colExento ? (float) ($arr[$colExento] ?? 0) : (float) ($jsonParsed['resumen']['totalExenta'] ?? 0),
+                        'total_no_sujeto'           => $colNoSuj ? (float) ($arr[$colNoSuj] ?? 0) : (float) ($jsonParsed['resumen']['totalNoSuj'] ?? 0),
+                        'total_iva'                 => $colIva ? (float) ($arr[$colIva] ?? 0) : (float) ($jsonParsed['resumen']['totalIva'] ?? 0),
+                        'retencion_iva'             => $colRet ? (float) ($arr[$colRet] ?? 0) : (float) ($jsonParsed['resumen']['ivaRete1'] ?? 0),
+                        'percepcion_iva'            => $colPerc ? (float) ($arr[$colPerc] ?? 0) : (float) ($jsonParsed['resumen']['ivaPerci1'] ?? 0),
+                        'total_pagar'               => $totalPagar,
+                        'plazo_credito'             => $colPlazo ? (int) ($arr[$colPlazo] ?? 0) : 0,
                     ];
                 }
 
