@@ -147,8 +147,16 @@
 
     {{-- TARJETAS KPI --}}
     <div class="cf-kpi-grid">
+        @php
+            $unidadHorizonte = $f['agrupacion'] === 'semanal'
+                ? ((int)$f['horizonte'] === 1 ? 'Sem.' : 'Sem.')
+                : ((int)$f['horizonte'] === 1 ? 'Mes' : 'Meses');
+            $opcionesHorizonte = $f['agrupacion'] === 'semanal'
+                ? [1 => '1 semana', 2 => '2 semanas', 4 => '4 semanas (1 mes)', 8 => '8 semanas', 12 => '12 semanas']
+                : [1 => '1 mes', 2 => '2 meses', 3 => '3 meses', 6 => '6 meses', 12 => '12 meses'];
+        @endphp
         <div class="cf-kpi-card" style="border-left: 4px solid #10b981;">
-            <div class="cf-kpi-lbl">Cash Flow Proyectado ({{ $f['horizonte'] }} {{ $f['agrupacion'] === 'semanal' ? 'Sem.' : 'Meses' }})</div>
+            <div class="cf-kpi-lbl">Cash Flow Proyectado ({{ $f['horizonte'] }} {{ $unidadHorizonte }})</div>
             <div class="cf-kpi-val" style="color: #059669;">${{ number_format($tf['flujo_ajustado'], 2) }}</div>
             <div class="cf-kpi-sub">Teórico por vencimiento: ${{ number_format($tf['teorico_vencimiento'], 2) }}</div>
         </div>
@@ -177,11 +185,15 @@
             </div>
         </div>
 
-        <div class="cf-kpi-card" style="border-left: 4px solid #64748b;">
-            <div class="cf-kpi-lbl">Mora Sin Promesa (En Riesgo)</div>
-            <div class="cf-kpi-val" style="color: #334155;">${{ number_format($k['mora_sin_promesa_monto'], 2) }}</div>
-            <div class="cf-kpi-sub">{{ $k['mora_sin_promesa_count'] }} doc(s) vencido(s) sin fecha prometida</div>
-        </div>
+        <a href="{{ route('cxc.index', array_filter(['estado' => 'VENCIDAS', 'id_cliente' => $f['id_cliente'], 'id_vendedor' => $f['id_vendedor']])) }}"
+           class="cf-kpi-card" style="border-left: 4px solid #dc2626; text-decoration: none; display: block; transition: transform 0.12s;">
+            <div class="cf-kpi-lbl" style="color: #b91c1c;">Mora Sin Promesa (En Riesgo)</div>
+            <div class="cf-kpi-val" style="color: #991b1b;">${{ number_format($k['mora_sin_promesa_monto'], 2) }}</div>
+            <div class="cf-kpi-sub" style="display: flex; justify-content: space-between; align-items: center; gap: 6px;">
+                <span>{{ $k['mora_sin_promesa_count'] }} doc(s) vencido(s)</span>
+                <span style="color: #dc2626; font-weight: 700;">Ver vencidos &rarr;</span>
+            </div>
+        </a>
     </div>
 
     {{-- FILTROS DE ESCENARIO --}}
@@ -198,9 +210,9 @@
             <div>
                 <label>Horizonte:</label>
                 <select name="horizonte" class="search-input" onchange="this.form.submit()">
-                    @foreach([3, 6, 8, 12] as $h)
-                        <option value="{{ $h }}" {{ (int)$f['horizonte'] === $h ? 'selected' : '' }}>
-                            {{ $h }} {{ $f['agrupacion'] === 'semanal' ? 'semanas' : 'meses' }}
+                    @foreach($opcionesHorizonte as $hVal => $hLbl)
+                        <option value="{{ $hVal }}" {{ (int)$f['horizonte'] === (int)$hVal ? 'selected' : '' }}>
+                            {{ $hLbl }}
                         </option>
                     @endforeach
                 </select>

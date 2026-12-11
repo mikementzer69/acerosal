@@ -1929,8 +1929,9 @@ class CxcService
             ? $agrupacionInput
             : 'mensual';
 
+        $horizontesPermitidos = $agrupacion === 'semanal' ? [1, 2, 4, 8, 12] : [1, 2, 3, 6, 12];
         $horizonte = (int) ($filtros['horizonte'] ?? ($agrupacion === 'semanal' ? 8 : 6));
-        if (!in_array($horizonte, [3, 6, 8, 12], true)) {
+        if (!in_array($horizonte, $horizontesPermitidos, true)) {
             $horizonte = $agrupacion === 'semanal' ? 8 : 6;
         }
 

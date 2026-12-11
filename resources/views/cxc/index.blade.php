@@ -156,25 +156,40 @@
         </form>
     </div>
 
-    {{-- TARJETAS KPI --}}
+    {{-- TARJETAS KPI (CLICABLES PARA FILTRAR CARTERA AL INSTANTE) --}}
+    @php
+        $baseQueryEstado = request()->except(['estado', 'page']);
+    @endphp
     <div class="cxc-kpi-grid">
-        <div class="cxc-kpi-card" style="border-left: 4px solid #2563eb;">
+        <a href="{{ route('cxc.index', array_merge($baseQueryEstado, ['estado' => 'ABIERTAS'])) }}"
+           class="cxc-kpi-card" style="border-left: 4px solid #2563eb; text-decoration: none; display: block; {{ $estadoFiltro === 'ABIERTAS' ? 'box-shadow: 0 0 0 2px #2563eb;' : '' }}">
             <div class="cxc-kpi-title">Total Cartera por Cobrar</div>
             <div class="cxc-kpi-val">${{ number_format($kpis['cartera_total'], 2) }}</div>
-            <div class="cxc-kpi-sub">{{ $kpis['docs_abiertos'] }} documento(s) con saldo abierto</div>
-        </div>
+            <div class="cxc-kpi-sub" style="display: flex; justify-content: space-between; align-items: center;">
+                <span>{{ $kpis['docs_abiertos'] }} documento(s) abiertos</span>
+                <span style="color: #2563eb; font-weight: 700;">Ver &rarr;</span>
+            </div>
+        </a>
 
-        <div class="cxc-kpi-card" style="border-left: 4px solid #16a34a;">
+        <a href="{{ route('cxc.index', array_merge($baseQueryEstado, ['estado' => 'AL_DIA'])) }}"
+           class="cxc-kpi-card" style="border-left: 4px solid #16a34a; text-decoration: none; display: block; {{ $estadoFiltro === 'AL_DIA' ? 'box-shadow: 0 0 0 2px #16a34a;' : '' }}">
             <div class="cxc-kpi-title">Cartera Vigente (Al Día)</div>
             <div class="cxc-kpi-val" style="color: #15803d;">${{ number_format($kpis['cartera_vigente'], 2) }}</div>
-            <div class="cxc-kpi-sub">Dentro del plazo de crédito otorgado</div>
-        </div>
+            <div class="cxc-kpi-sub" style="display: flex; justify-content: space-between; align-items: center;">
+                <span>Dentro del plazo otorgado</span>
+                <span style="color: #15803d; font-weight: 700;">Filtrar &rarr;</span>
+            </div>
+        </a>
 
-        <div class="cxc-kpi-card" style="border-left: 4px solid #dc2626;">
-            <div class="cxc-kpi-title">Cartera Vencida (En Mora)</div>
+        <a href="{{ route('cxc.index', array_merge($baseQueryEstado, ['estado' => 'VENCIDAS'])) }}"
+           class="cxc-kpi-card" style="border-left: 4px solid #dc2626; text-decoration: none; display: block; {{ $estadoFiltro === 'VENCIDAS' ? 'background: #fef2f2; box-shadow: 0 0 0 2px #dc2626;' : '' }}">
+            <div class="cxc-kpi-title" style="color: #b91c1c;">Cartera Vencida (En Mora)</div>
             <div class="cxc-kpi-val" style="color: #b91c1c;">${{ number_format($kpis['cartera_vencida'], 2) }}</div>
-            <div class="cxc-kpi-sub">{{ $kpis['docs_vencidos'] }} doc(s) | {{ $kpis['clientes_mora'] }} cliente(s) ({{ $kpis['porcentaje_vencida'] }}%)</div>
-        </div>
+            <div class="cxc-kpi-sub" style="display: flex; justify-content: space-between; align-items: center;">
+                <span>{{ $kpis['docs_vencidos'] }} doc(s) | {{ $kpis['clientes_mora'] }} cli. ({{ $kpis['porcentaje_vencida'] }}%)</span>
+                <span style="color: #dc2626; font-weight: 800;">Ver vencidos &rarr;</span>
+            </div>
+        </a>
 
         <div class="cxc-kpi-card" style="border-left: 4px solid #0d9488;">
             <div class="cxc-kpi-title">Recuperado Este Mes</div>
@@ -185,6 +200,36 @@
                 </a>
             </div>
         </div>
+    </div>
+
+    {{-- BOTONES DE ACCESO RÁPIDO POR ESTADO --}}
+    <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px;">
+        <span style="font-size: 12px; font-weight: 700; color: #475569; margin-right: 4px;">Filtro rápido:</span>
+
+        <a href="{{ route('cxc.index', array_merge($baseQueryEstado, ['estado' => 'ABIERTAS'])) }}"
+           style="text-decoration: none; padding: 6px 14px; border-radius: 999px; font-size: 12.5px; font-weight: 700; border: 1px solid #2563eb; {{ $estadoFiltro === 'ABIERTAS' ? 'background: #2563eb; color: #ffffff;' : 'background: #ffffff; color: #1e40af;' }}">
+            <i class="fa-solid fa-folder-open"></i> Abiertas ({{ $kpis['docs_abiertos'] }})
+        </a>
+
+        <a href="{{ route('cxc.index', array_merge($baseQueryEstado, ['estado' => 'VENCIDAS'])) }}"
+           style="text-decoration: none; padding: 6px 14px; border-radius: 999px; font-size: 12.5px; font-weight: 800; border: 1px solid #dc2626; {{ $estadoFiltro === 'VENCIDAS' ? 'background: #dc2626; color: #ffffff;' : 'background: #fef2f2; color: #b91c1c;' }}">
+            <i class="fa-solid fa-triangle-exclamation"></i> Solo Vencidos ({{ $kpis['docs_vencidos'] }})
+        </a>
+
+        <a href="{{ route('cxc.index', array_merge($baseQueryEstado, ['estado' => 'AL_DIA'])) }}"
+           style="text-decoration: none; padding: 6px 14px; border-radius: 999px; font-size: 12.5px; font-weight: 700; border: 1px solid #16a34a; {{ $estadoFiltro === 'AL_DIA' ? 'background: #16a34a; color: #ffffff;' : 'background: #f0fdf4; color: #166534;' }}">
+            <i class="fa-solid fa-circle-check"></i> Al Día ({{ max(0, $kpis['docs_abiertos'] - $kpis['docs_vencidos']) }})
+        </a>
+
+        <a href="{{ route('cxc.index', array_merge($baseQueryEstado, ['estado' => 'PAGADA'])) }}"
+           style="text-decoration: none; padding: 6px 14px; border-radius: 999px; font-size: 12.5px; font-weight: 700; border: 1px solid #475569; {{ $estadoFiltro === 'PAGADA' ? 'background: #475569; color: #ffffff;' : 'background: #ffffff; color: #334155;' }}">
+            <i class="fa-solid fa-check-double"></i> Pagadas
+        </a>
+
+        <a href="{{ route('cxc.index', array_merge($baseQueryEstado, ['estado' => 'TODAS'])) }}"
+           style="text-decoration: none; padding: 6px 14px; border-radius: 999px; font-size: 12.5px; font-weight: 700; border: 1px solid #94a3b8; {{ $estadoFiltro === 'TODAS' ? 'background: #0f172a; color: #ffffff;' : 'background: #ffffff; color: #475569;' }}">
+            Todas
+        </a>
     </div>
 
     {{-- FILTROS DE CARTERA --}}
