@@ -40,13 +40,18 @@
 @section('content')
 <div class="form-container" style="max-width: 980px !important;">
 
-    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px;">
+    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 18px;">
         <h2 class="form-title" style="margin: 0;">
             <i class="fa-solid fa-file-circle-plus"></i> Registrar Saldo Inicial / Cargo a Crédito
         </h2>
-        <a href="{{ route('cxc.index') }}" class="btn-secondary" style="text-decoration: none; padding: 8px 16px;">
-            <i class="fa-solid fa-arrow-left"></i> Volver a Cartera
-        </a>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+            <a href="{{ route('cxc.cargos.importar') }}" class="btn-primary" style="text-decoration: none; padding: 8px 16px; background: #059669; font-weight: 700;">
+                <i class="fa-solid fa-file-excel"></i> Carga Masiva (Excel / CSV)
+            </a>
+            <a href="{{ route('cxc.index') }}" class="btn-secondary" style="text-decoration: none; padding: 8px 16px;">
+                <i class="fa-solid fa-arrow-left"></i> Volver a Cartera
+            </a>
+        </div>
     </div>
 
     @if($errors->any())

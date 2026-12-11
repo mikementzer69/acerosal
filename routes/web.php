@@ -4,6 +4,7 @@
 use App\Http\Controllers\ClienteController;
 use App\Http\Controllers\Cxc\CxcCashFlowController;
 use App\Http\Controllers\Cxc\CxcController;
+use App\Http\Controllers\Cxc\CxcImportSaldoController;
 use App\Http\Controllers\Cxc\CxcPagoController;
 use App\Http\Controllers\Cxc\CxcReporteController;
 use App\Http\Controllers\Iva\CorrelativoDteController;
@@ -538,9 +539,13 @@ Route::middleware(['auth.custom', 'acceso.cxc'])->prefix('cxc')->name('cxc.')->g
     Route::get('/', [CxcController::class, 'index'])->name('index');
     Route::post('/sincronizar-dte', [CxcController::class, 'sincronizarDte'])->name('sincronizar_dte');
 
-    // Saldos iniciales y cargos manuales
+    // Saldos iniciales y cargos manuales (individual y carga masiva Excel/CSV)
     Route::get('/cargos/nuevo', [CxcController::class, 'createCargo'])->name('cargos.create');
     Route::post('/cargos', [CxcController::class, 'storeCargo'])->name('cargos.store');
+    Route::get('/cargos/importar', [CxcImportSaldoController::class, 'index'])->name('cargos.importar');
+    Route::get('/cargos/importar/plantilla', [CxcImportSaldoController::class, 'descargarPlantilla'])->name('cargos.importar.plantilla');
+    Route::post('/cargos/importar/previsualizar', [CxcImportSaldoController::class, 'previsualizar'])->name('cargos.importar.previsualizar');
+    Route::post('/cargos/importar/confirmar', [CxcImportSaldoController::class, 'confirmar'])->name('cargos.importar.confirmar');
 
     // Ficha individual de factura / cuenta por cobrar
     Route::get('/cuentas/{id}', [CxcController::class, 'showCuenta'])->name('cuentas.show');

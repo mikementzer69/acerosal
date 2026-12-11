@@ -192,8 +192,14 @@
                 </li>
                 <li>
                     <a href="{{ route('cxc.cargos.create') }}"
-                       style="{{ request()->routeIs('cxc.cargos.*') ? 'background: #2563eb; color: #fff; font-weight: 700;' : '' }}">
+                       style="{{ request()->routeIs('cxc.cargos.create') ? 'background: #2563eb; color: #fff; font-weight: 700;' : '' }}">
                         <i class="fa-solid fa-file-circle-plus"></i> Saldos Iniciales / Cargos
+                    </a>
+                </li>
+                <li>
+                    <a href="{{ route('cxc.cargos.importar') }}"
+                       style="{{ request()->routeIs('cxc.cargos.importar*') ? 'background: #2563eb; color: #fff; font-weight: 700;' : '' }}">
+                        <i class="fa-solid fa-file-excel"></i> Carga Masiva Saldos
                     </a>
                 </li>
                 <li>

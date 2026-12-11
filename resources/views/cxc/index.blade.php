@@ -100,6 +100,9 @@
             <a href="{{ route('cxc.cargos.create') }}" class="btn-primary" style="background: #2563eb; display: inline-flex; align-items: center; gap: 6px;">
                 <i class="fa-solid fa-file-circle-plus"></i> Saldo Inicial / Cargo
             </a>
+            <a href="{{ route('cxc.cargos.importar') }}" class="btn-primary" style="background: #0d9488; display: inline-flex; align-items: center; gap: 6px;">
+                <i class="fa-solid fa-file-excel"></i> Carga Masiva Excel
+            </a>
             <a href="{{ route('cxc.reportes.antiguedad') }}" class="btn-primary" style="background: #475569; display: inline-flex; align-items: center; gap: 6px;">
                 <i class="fa-solid fa-clock-rotate-left"></i> Antigüedad de Saldos
             </a>
