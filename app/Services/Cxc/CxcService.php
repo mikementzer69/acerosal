@@ -6,6 +6,7 @@ use App\Models\Cxc\CxcCuenta;
 use App\Models\Cxc\CxcMovimiento;
 use App\Models\Cxc\CxcPago;
 use App\Models\Cxc\CxcPagoDetalle;
+use App\Models\Cxc\CxcPromesaPago;
 use App\Models\Inventario\Cliente;
 use App\Models\Inventario\Empresa;
 use App\Models\Inventario\OrdenDespacho;
@@ -756,6 +757,51 @@ class CxcService
                     'saldo_posterior' => $saldoPosterior,
                 ]);
 
+                // Cruce automático con Promesas de Pago activas sobre esta factura
+                if (Schema::hasTable('cxc_promesas_pago')) {
+                    $promesasAbiertas = CxcPromesaPago::where('id_empresa', $idEmpresa)
+                        ->where('id_cxc', $cuenta->id_cxc)
+                        ->whereIn('estado', ['PENDIENTE', 'PARCIAL', 'INCUMPLIDA'])
+                        ->orderBy('fecha_promesa', 'asc')
+                        ->orderBy('id_promesa', 'asc')
+                        ->lockForUpdate()
+                        ->get();
+
+                    if ($saldoPosterior <= 0.004) {
+                        foreach ($promesasAbiertas as $prom) {
+                            $prom->update([
+                                'monto_cumplido'       => round((float) $prom->monto_prometido, 2),
+                                'estado'               => 'CUMPLIDA',
+                                'id_pago_cumplimiento' => $pago->id_pago,
+                                'cumplida_at'          => now(),
+                            ]);
+                        }
+                    } else {
+                        $disponiblePromesa = $aplicar;
+                        foreach ($promesasAbiertas as $prom) {
+                            if ($disponiblePromesa <= 0.004) {
+                                break;
+                            }
+                            $faltanteProm = max(0.0, round((float) $prom->monto_prometido - (float) $prom->monto_cumplido, 2));
+                            if ($faltanteProm <= 0.004) {
+                                continue;
+                            }
+                            $cubrir = min($disponiblePromesa, $faltanteProm);
+                            $nuevoCumplido = round((float) $prom->monto_cumplido + $cubrir, 2);
+                            $cumplidaTotal = ($nuevoCumplido >= ((float) $prom->monto_prometido - 0.005));
+
+                            $prom->update([
+                                'monto_cumplido'       => $nuevoCumplido,
+                                'estado'               => $cumplidaTotal ? 'CUMPLIDA' : 'PARCIAL',
+                                'id_pago_cumplimiento' => $pago->id_pago,
+                                'cumplida_at'          => $cumplidaTotal ? now() : null,
+                            ]);
+
+                            $disponiblePromesa = round($disponiblePromesa - $cubrir, 2);
+                        }
+                    }
+                }
+
                 $docsAplicadosTxt[] = "{$cuenta->numero_documento} (\$" . number_format($aplicar, 2) . ')';
             }
 
@@ -841,6 +887,25 @@ class CxcService
                 'anulado_por'      => $idUsuario,
                 'anulado_at'       => now(),
             ]);
+
+            // Si había promesas marcadas cumplidas con este recibo, reabrirlas limpiamente
+            if (Schema::hasTable('cxc_promesas_pago')) {
+                $hoyStr = now()->toDateString();
+                $promesasVinculadas = CxcPromesaPago::where('id_empresa', $idEmpresa)
+                    ->where('id_pago_cumplimiento', $pago->id_pago)
+                    ->lockForUpdate()
+                    ->get();
+
+                foreach ($promesasVinculadas as $prom) {
+                    $vencidaProm = $prom->fecha_promesa && $prom->fecha_promesa->toDateString() < $hoyStr;
+                    $prom->update([
+                        'monto_cumplido'       => 0.00,
+                        'estado'               => $vencidaProm ? 'INCUMPLIDA' : 'PENDIENTE',
+                        'id_pago_cumplimiento' => null,
+                        'cumplida_at'          => null,
+                    ]);
+                }
+            }
 
             $nuevoSaldoCli = $this->obtenerSaldoCliente((int) $pago->id_cliente, $idEmpresa);
 
@@ -1745,5 +1810,442 @@ class CxcService
         }
 
         return $tipoDte === '11' ? round($subtotal, 2) : round($subtotal * 1.13, 2);
+    }
+
+    /**
+     * Registra una nueva Promesa de Pago sobre un documento por cobrar abierto.
+     */
+    public function registrarPromesaPago(array $data, int $idEmpresa, ?int $idUsuario = null): CxcPromesaPago
+    {
+        return DB::transaction(function () use ($data, $idEmpresa, $idUsuario) {
+            $cuenta = CxcCuenta::where('id_empresa', $idEmpresa)
+                ->where('id_cxc', (int) $data['id_cxc'])
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if (in_array($cuenta->estado, ['PAGADA', 'ANULADA'], true) || (float) $cuenta->saldo_pendiente <= 0.004) {
+                throw new \RuntimeException("El documento {$cuenta->numero_documento} ya no posee saldo pendiente para comprometer.");
+            }
+
+            $reemplazarAnteriores = !array_key_exists('reemplazar_anteriores', $data)
+                || filter_var($data['reemplazar_anteriores'], FILTER_VALIDATE_BOOLEAN);
+
+            if ($reemplazarAnteriores) {
+                $anteriores = CxcPromesaPago::where('id_empresa', $idEmpresa)
+                    ->where('id_cxc', $cuenta->id_cxc)
+                    ->whereIn('estado', ['PENDIENTE', 'PARCIAL', 'INCUMPLIDA'])
+                    ->lockForUpdate()
+                    ->get();
+
+                foreach ($anteriores as $ant) {
+                    if ((float) $ant->monto_cumplido > 0.004) {
+                        $ant->update([
+                            'monto_prometido' => round((float) $ant->monto_cumplido, 2),
+                            'estado'          => 'CUMPLIDA',
+                            'cumplida_at'     => $ant->cumplida_at ?: now(),
+                        ]);
+                    } else {
+                        $ant->update(['estado' => 'CANCELADA']);
+                    }
+                }
+            }
+
+            $montoPrometido = round((float) $data['monto_prometido'], 2);
+            if ($montoPrometido <= 0) {
+                throw new \InvalidArgumentException('El monto prometido debe ser mayor a $0.00.');
+            }
+
+            $otrosComprometidos = (float) CxcPromesaPago::where('id_empresa', $idEmpresa)
+                ->where('id_cxc', $cuenta->id_cxc)
+                ->whereIn('estado', ['PENDIENTE', 'PARCIAL'])
+                ->selectRaw('COALESCE(SUM(monto_prometido - monto_cumplido), 0) as rest')
+                ->value('rest');
+
+            $maximoPermitido = round(max(0.0, (float) $cuenta->saldo_pendiente - $otrosComprometidos), 2);
+            if ($montoPrometido > ($maximoPermitido + 0.01)) {
+                throw new \InvalidArgumentException(
+                    "El monto prometido (\${$montoPrometido}) supera el saldo libre del documento (\${$maximoPermitido}). Marque 'Reemplazar promesas anteriores' o ajuste el monto."
+                );
+            }
+
+            $fechaPromesa = Carbon::parse($data['fecha_promesa'])->toDateString();
+            $hoyStr = now()->toDateString();
+            $canal = strtoupper(trim((string) ($data['canal'] ?? 'LLAMADA')));
+            if (!array_key_exists($canal, CxcPromesaPago::CANALES)) {
+                $canal = 'LLAMADA';
+            }
+
+            return CxcPromesaPago::create([
+                'id_empresa'       => $idEmpresa,
+                'id_cxc'           => $cuenta->id_cxc,
+                'id_cliente'       => $cuenta->id_cliente,
+                'fecha_promesa'    => $fechaPromesa,
+                'monto_prometido'  => min((float) $cuenta->saldo_pendiente, $montoPrometido),
+                'monto_cumplido'   => 0.00,
+                'contacto_cliente' => !empty($data['contacto_cliente']) ? trim((string) $data['contacto_cliente']) : null,
+                'canal'            => $canal,
+                'observaciones'    => !empty($data['observaciones']) ? trim((string) $data['observaciones']) : null,
+                'estado'           => $fechaPromesa < $hoyStr ? 'INCUMPLIDA' : 'PENDIENTE',
+                'registrado_por'   => $idUsuario,
+            ]);
+        });
+    }
+
+    /**
+     * Cancela una Promesa de Pago activa.
+     */
+    public function cancelarPromesaPago(int $idPromesa, int $idEmpresa): CxcPromesaPago
+    {
+        $promesa = CxcPromesaPago::where('id_empresa', $idEmpresa)->findOrFail($idPromesa);
+        if ($promesa->estado === 'CUMPLIDA') {
+            throw new \RuntimeException('No se puede cancelar una promesa que ya fue cumplida con un recibo de pago.');
+        }
+
+        $promesa->update(['estado' => 'CANCELADA']);
+        return $promesa;
+    }
+
+    /**
+     * Construye el Dashboard integral de Proyección de Flujo de Efectivo (Cash Flow Semanal/Mensual),
+     * Alertas Preventivas de Próximos Vencimientos y Seguimiento de Promesas de Pago.
+     */
+    public function construirCashFlowYAlertas(array $filtros, int $idEmpresa): array
+    {
+        $hoy = now()->startOfDay();
+        $hoyStr = $hoy->toDateString();
+
+        // Actualizar automáticamente en BD promesas vencidas cuya fecha ya pasó
+        if (Schema::hasTable('cxc_promesas_pago')) {
+            DB::table('cxc_promesas_pago')
+                ->where('id_empresa', $idEmpresa)
+                ->whereIn('estado', ['PENDIENTE', 'PARCIAL'])
+                ->whereDate('fecha_promesa', '<', $hoyStr)
+                ->whereRaw('(monto_prometido - monto_cumplido) > 0.004')
+                ->update(['estado' => 'INCUMPLIDA', 'updated_at' => now()]);
+        }
+
+        $agrupacionInput = strtolower(trim((string) ($filtros['agrupacion'] ?? 'mensual')));
+        $agrupacion = in_array($agrupacionInput, ['mensual', 'semanal'], true)
+            ? $agrupacionInput
+            : 'mensual';
+
+        $horizonte = (int) ($filtros['horizonte'] ?? ($agrupacion === 'semanal' ? 8 : 6));
+        if (!in_array($horizonte, [3, 6, 8, 12], true)) {
+            $horizonte = $agrupacion === 'semanal' ? 8 : 6;
+        }
+
+        $diasAlerta = (int) ($filtros['dias_alerta'] ?? 7);
+        if (!in_array($diasAlerta, [7, 15, 30], true)) {
+            $diasAlerta = 7;
+        }
+
+        $idClienteFiltro = !empty($filtros['id_cliente']) ? (int) $filtros['id_cliente'] : null;
+        $idVendedorFiltro = !empty($filtros['id_vendedor']) ? (int) $filtros['id_vendedor'] : null;
+
+        // 1. Definir cubetas de tiempo (Mensual o Semanal)
+        $periodos = [];
+        $nombresMesesCortos = [1 => 'Ene', 2 => 'Feb', 3 => 'Mar', 4 => 'Abr', 5 => 'May', 6 => 'Jun', 7 => 'Jul', 8 => 'Ago', 9 => 'Sep', 10 => 'Oct', 11 => 'Nov', 12 => 'Dic'];
+
+        if ($agrupacion === 'mensual') {
+            $cursor = $hoy->copy()->startOfMonth();
+            for ($i = 0; $i < $horizonte; $i++) {
+                $ini = $cursor->copy()->startOfMonth();
+                $fin = $cursor->copy()->endOfMonth();
+                $key = $ini->format('Y-m');
+                $periodos[$key] = [
+                    'key'                    => $key,
+                    'etiqueta'               => ($nombresMesesCortos[(int) $ini->month] ?? $ini->format('M')) . ' ' . $ini->year,
+                    'rango_fmt'              => $ini->format('d/m/Y') . ' - ' . $fin->format('d/m/Y'),
+                    'inicio'                 => $ini,
+                    'fin'                    => $fin,
+                    'teorico_vencimiento'    => 0.00,
+                    'comprometido_promesas'  => 0.00,
+                    'vigente_sin_promesa'    => 0.00,
+                    'flujo_ajustado'         => 0.00,
+                    'diferencia'             => 0.00,
+                    'cant_docs_vencen'       => 0,
+                    'cant_promesas'          => 0,
+                ];
+                $cursor->addMonth();
+            }
+        } else {
+            $cursor = $hoy->copy()->startOfWeek(Carbon::MONDAY);
+            for ($i = 0; $i < $horizonte; $i++) {
+                $ini = $cursor->copy();
+                $fin = $cursor->copy()->endOfWeek(Carbon::SUNDAY);
+                $key = 'W' . ($i + 1) . '_' . $ini->format('Ymd');
+                $periodos[$key] = [
+                    'key'                    => $key,
+                    'etiqueta'               => 'Sem ' . $ini->format('d/m') . ' al ' . $fin->format('d/m'),
+                    'rango_fmt'              => $ini->format('d/m/Y') . ' - ' . $fin->format('d/m/Y'),
+                    'inicio'                 => $ini,
+                    'fin'                    => $fin,
+                    'teorico_vencimiento'    => 0.00,
+                    'comprometido_promesas'  => 0.00,
+                    'vigente_sin_promesa'    => 0.00,
+                    'flujo_ajustado'         => 0.00,
+                    'diferencia'             => 0.00,
+                    'cant_docs_vencen'       => 0,
+                    'cant_promesas'          => 0,
+                ];
+                $cursor->addWeek();
+            }
+        }
+
+        $resolverBucketKey = function (Carbon $fecha) use ($periodos): ?string {
+            $f = $fecha->copy()->startOfDay();
+            foreach ($periodos as $k => $p) {
+                if ($f->betweenIncluded($p['inicio'], $p['fin'])) {
+                    return $k;
+                }
+            }
+            return null;
+        };
+
+        // 2. Consultar facturas abiertas y sus promesas
+        $cuentasQuery = CxcCuenta::with(['cliente', 'vendedor', 'promesas.usuario'])
+            ->where('id_empresa', $idEmpresa)
+            ->whereNotIn('estado', ['ANULADA', 'PAGADA'])
+            ->where('saldo_pendiente', '>', 0.004);
+
+        if ($idClienteFiltro) {
+            $cuentasQuery->where('id_cliente', $idClienteFiltro);
+        }
+        if ($idVendedorFiltro) {
+            $cuentasQuery->where('id_vendedor', $idVendedorFiltro);
+        }
+
+        $cuentasAbiertas = $cuentasQuery->orderBy('fecha_vencimiento', 'asc')->get();
+
+        $carteraTotal = 0.00;
+        $moraSinPromesaMonto = 0.00;
+        $moraSinPromesaCount = 0;
+        $fueraHorizonteMonto = 0.00;
+
+        $proximosVencer = [];
+        $vencenHoyCount = 0;
+        $proximosVencerMonto = 0.00;
+
+        $promesasAgenda = [];
+        $promesasVigentesMonto = 0.00;
+        $promesasHoySemanaMonto = 0.00;
+        $promesasHoySemanaCount = 0;
+
+        $promesasIncumplidas = [];
+        $promesasIncumplidasMonto = 0.00;
+
+        $limiteAlerta = $hoy->copy()->addDays($diasAlerta)->endOfDay();
+        $limiteSemana = $hoy->copy()->addDays(7)->endOfDay();
+
+        foreach ($cuentasAbiertas as $c) {
+            $saldo = round((float) $c->saldo_pendiente, 2);
+            $carteraTotal += $saldo;
+
+            $fVenc = $c->fecha_vencimiento ? Carbon::parse($c->fecha_vencimiento)->startOfDay() : $hoy->copy();
+            $estaVencida = $fVenc->lt($hoy);
+            $diasParaVencer = (int) $hoy->diffInDays($fVenc, false);
+
+            // Escenario Teórico: por fecha_vencimiento (solo si vence desde el inicio del primer período)
+            $bucketVenc = $fVenc->gte($hoy) ? $resolverBucketKey($fVenc) : null;
+            if ($bucketVenc !== null) {
+                $periodos[$bucketVenc]['teorico_vencimiento'] = round($periodos[$bucketVenc]['teorico_vencimiento'] + $saldo, 2);
+                $periodos[$bucketVenc]['cant_docs_vencen']++;
+            }
+
+            // Revisar promesas asociadas a esta factura
+            $prometidoVigenteFactura = 0.00;
+            $proximaPromesaFactura = null;
+
+            foreach ($c->promesas as $prom) {
+                $estEf = $prom->estadoEfectivo($hoy);
+                $restanteProm = $prom->monto_restante;
+
+                if ($estEf === 'INCUMPLIDA' && $restanteProm > 0.004) {
+                    $montoInc = min($saldo, $restanteProm);
+                    $promesasIncumplidasMonto += $montoInc;
+                    $fProm = Carbon::parse($prom->fecha_promesa)->startOfDay();
+                    $promesasIncumplidas[] = [
+                        'id_promesa'       => $prom->id_promesa,
+                        'id_cxc'           => $c->id_cxc,
+                        'id_cliente'       => $c->id_cliente,
+                        'numero_documento' => $c->numero_documento,
+                        'cliente_codigo'   => $c->cliente?->codigo ?? '',
+                        'cliente_nombre'   => $c->cliente?->nombre ?? ('Cliente #' . $c->id_cliente),
+                        'cliente_telefono' => $c->cliente?->telefono ?? '',
+                        'fecha_promesa'    => $fProm->format('d/m/Y'),
+                        'fecha_promesa_iso'=> $fProm->toDateString(),
+                        'dias_atraso'      => (int) $fProm->diffInDays($hoy),
+                        'monto_prometido'  => $montoInc,
+                        'saldo_factura'    => $saldo,
+                        'canal'            => $prom->canal_texto,
+                        'contacto_cliente' => $prom->contacto_cliente,
+                        'observaciones'    => $prom->observaciones,
+                    ];
+                } elseif (in_array($estEf, ['PENDIENTE', 'PARCIAL'], true) && $restanteProm > 0.004) {
+                    $cupoRestanteFactura = max(0.0, round($saldo - $prometidoVigenteFactura, 2));
+                    $montoValido = min($cupoRestanteFactura, $restanteProm);
+                    if ($montoValido <= 0.004) {
+                        continue;
+                    }
+
+                    $prometidoVigenteFactura = round($prometidoVigenteFactura + $montoValido, 2);
+                    $promesasVigentesMonto += $montoValido;
+
+                    $fProm = Carbon::parse($prom->fecha_promesa)->startOfDay();
+                    if (!$proximaPromesaFactura || $fProm->lt($proximaPromesaFactura['fecha_carbon'])) {
+                        $proximaPromesaFactura = [
+                            'fecha_carbon' => $fProm,
+                            'fecha_fmt'    => $fProm->format('d/m/Y'),
+                            'monto'        => $montoValido,
+                        ];
+                    }
+
+                    if ($fProm->lte($limiteSemana)) {
+                        $promesasHoySemanaMonto += $montoValido;
+                        $promesasHoySemanaCount++;
+                    }
+
+                    $bProm = $resolverBucketKey($fProm);
+                    if ($bProm !== null) {
+                        $periodos[$bProm]['comprometido_promesas'] = round($periodos[$bProm]['comprometido_promesas'] + $montoValido, 2);
+                        $periodos[$bProm]['cant_promesas']++;
+                    } else {
+                        $fueraHorizonteMonto = round($fueraHorizonteMonto + $montoValido, 2);
+                    }
+
+                    $promesasAgenda[] = [
+                        'id_promesa'       => $prom->id_promesa,
+                        'id_cxc'           => $c->id_cxc,
+                        'id_cliente'       => $c->id_cliente,
+                        'numero_documento' => $c->numero_documento,
+                        'cliente_codigo'   => $c->cliente?->codigo ?? '',
+                        'cliente_nombre'   => $c->cliente?->nombre ?? ('Cliente #' . $c->id_cliente),
+                        'cliente_telefono' => $c->cliente?->telefono ?? '',
+                        'fecha_promesa'    => $fProm->format('d/m/Y'),
+                        'fecha_promesa_iso'=> $fProm->toDateString(),
+                        'dias_faltan'      => (int) $hoy->diffInDays($fProm, false),
+                        'monto_prometido'  => $montoValido,
+                        'saldo_factura'    => $saldo,
+                        'canal'            => $prom->canal_texto,
+                        'contacto_cliente' => $prom->contacto_cliente,
+                        'observaciones'    => $prom->observaciones,
+                    ];
+                }
+            }
+
+            // Remanente de la factura NO cubierto por una promesa vigente
+            $remanenteSinPromesa = max(0.0, round($saldo - $prometidoVigenteFactura, 2));
+            if ($remanenteSinPromesa > 0.004) {
+                if ($estaVencida) {
+                    $moraSinPromesaMonto = round($moraSinPromesaMonto + $remanenteSinPromesa, 2);
+                    $moraSinPromesaCount++;
+                } else {
+                    if ($bucketVenc !== null) {
+                        $periodos[$bucketVenc]['vigente_sin_promesa'] = round($periodos[$bucketVenc]['vigente_sin_promesa'] + $remanenteSinPromesa, 2);
+                    } else {
+                        $fueraHorizonteMonto = round($fueraHorizonteMonto + $remanenteSinPromesa, 2);
+                    }
+                }
+            }
+
+            // Alertas de Próximos a Vencer (entre HOY y HOY + dias_alerta)
+            if (!$estaVencida && $fVenc->lte($limiteAlerta)) {
+                $proximosVencerMonto = round($proximosVencerMonto + $saldo, 2);
+                if ($diasParaVencer === 0) {
+                    $vencenHoyCount++;
+                }
+                $proximosVencer[] = [
+                    'id_cxc'            => $c->id_cxc,
+                    'id_cliente'        => $c->id_cliente,
+                    'numero_documento'  => $c->numero_documento,
+                    'cliente_codigo'    => $c->cliente?->codigo ?? '',
+                    'cliente_nombre'    => $c->cliente?->nombre ?? ('Cliente #' . $c->id_cliente),
+                    'cliente_telefono'  => $c->cliente?->telefono ?? '',
+                    'vendedor'          => $c->vendedor ? trim(($c->vendedor->nombre ?? '') . ' ' . ($c->vendedor->apellidos ?? '')) : 'General',
+                    'fecha_emision'     => $c->fecha_emision?->format('d/m/Y') ?? '',
+                    'fecha_vencimiento' => $fVenc->format('d/m/Y'),
+                    'fecha_venc_iso'    => $fVenc->toDateString(),
+                    'dias_para_vencer'  => $diasParaVencer,
+                    'saldo_pendiente'   => $saldo,
+                    'promesa_activa'    => $proximaPromesaFactura,
+                ];
+            }
+        }
+
+        // Consolidar totales por período de Cash Flow
+        $totalesFlujo = [
+            'teorico_vencimiento'   => 0.00,
+            'comprometido_promesas' => 0.00,
+            'vigente_sin_promesa'   => 0.00,
+            'flujo_ajustado'        => 0.00,
+            'diferencia'            => 0.00,
+        ];
+
+        foreach ($periodos as &$p) {
+            $p['flujo_ajustado'] = round($p['comprometido_promesas'] + $p['vigente_sin_promesa'], 2);
+            $p['diferencia'] = round($p['flujo_ajustado'] - $p['teorico_vencimiento'], 2);
+
+            $totalesFlujo['teorico_vencimiento'] = round($totalesFlujo['teorico_vencimiento'] + $p['teorico_vencimiento'], 2);
+            $totalesFlujo['comprometido_promesas'] = round($totalesFlujo['comprometido_promesas'] + $p['comprometido_promesas'], 2);
+            $totalesFlujo['vigente_sin_promesa'] = round($totalesFlujo['vigente_sin_promesa'] + $p['vigente_sin_promesa'], 2);
+            $totalesFlujo['flujo_ajustado'] = round($totalesFlujo['flujo_ajustado'] + $p['flujo_ajustado'], 2);
+            $totalesFlujo['diferencia'] = round($totalesFlujo['diferencia'] + $p['diferencia'], 2);
+        }
+        unset($p);
+
+        usort($promesasAgenda, fn($a, $b) => strcmp($a['fecha_promesa_iso'], $b['fecha_promesa_iso']));
+        usort($promesasIncumplidas, fn($a, $b) => $b['dias_atraso'] <=> $a['dias_atraso']);
+        usort($proximosVencer, fn($a, $b) => $a['dias_para_vencer'] <=> $b['dias_para_vencer']);
+
+        // Tasa global de cumplimiento de promesas
+        $statsProm = DB::table('cxc_promesas_pago')
+            ->where('id_empresa', $idEmpresa)
+            ->where('estado', '!=', 'CANCELADA')
+            ->selectRaw("
+                SUM(CASE WHEN estado = 'CUMPLIDA' THEN 1 ELSE 0 END) as cumplidas,
+                SUM(CASE WHEN estado = 'INCUMPLIDA' THEN 1 ELSE 0 END) as incumplidas,
+                COUNT(*) as total
+            ")
+            ->first();
+
+        $cantCumplidas = (int) ($statsProm->cumplidas ?? 0);
+        $cantIncumplidasHist = (int) ($statsProm->incumplidas ?? 0);
+        $baseEvaluada = $cantCumplidas + $cantIncumplidasHist;
+        $tasaCumplimiento = $baseEvaluada > 0 ? round(($cantCumplidas / $baseEvaluada) * 100, 1) : 100.0;
+
+        return [
+            'empresa' => $this->obtenerDatosEmpresa($idEmpresa),
+            'filtros' => [
+                'agrupacion'  => $agrupacion,
+                'horizonte'   => $horizonte,
+                'dias_alerta' => $diasAlerta,
+                'id_cliente'  => $idClienteFiltro,
+                'id_vendedor' => $idVendedorFiltro,
+            ],
+            'generado_hora' => now()->format('d/m/Y H:i'),
+            'kpis'          => [
+                'cartera_total'              => round($carteraTotal, 2),
+                'proximos_vencer_monto'      => round($proximosVencerMonto, 2),
+                'proximos_vencer_count'      => count($proximosVencer),
+                'vencen_hoy_count'           => $vencenHoyCount,
+                'promesas_vigentes_monto'    => round($promesasVigentesMonto, 2),
+                'promesas_vigentes_count'    => count($promesasAgenda),
+                'promesas_hoy_semana_monto'  => round($promesasHoySemanaMonto, 2),
+                'promesas_hoy_semana_count'  => $promesasHoySemanaCount,
+                'promesas_incumplidas_monto' => round($promesasIncumplidasMonto, 2),
+                'promesas_incumplidas_count' => count($promesasIncumplidas),
+                'mora_sin_promesa_monto'     => round($moraSinPromesaMonto, 2),
+                'mora_sin_promesa_count'     => $moraSinPromesaCount,
+                'fuera_horizonte_monto'      => round($fueraHorizonteMonto, 2),
+                'tasa_cumplimiento_pct'      => $tasaCumplimiento,
+                'cant_cumplidas_hist'        => $cantCumplidas,
+                'cant_incumplidas_hist'      => $cantIncumplidasHist,
+            ],
+            'periodos'             => array_values($periodos),
+            'totales_flujo'        => $totalesFlujo,
+            'proximos_vencer'      => $proximosVencer,
+            'promesas_agenda'      => $promesasAgenda,
+            'promesas_incumplidas' => $promesasIncumplidas,
+        ];
     }
 }

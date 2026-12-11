@@ -208,6 +208,18 @@
                         <i class="fa-solid fa-clock-rotate-left"></i> Antigüedad de Saldos
                     </a>
                 </li>
+                <li>
+                    <a href="{{ route('cxc.cash_flow.index') }}"
+                       style="{{ request()->routeIs('cxc.cash_flow.*') ? 'background: #2563eb; color: #fff; font-weight: 700;' : '' }}">
+                        <i class="fa-solid fa-chart-line"></i> Cash Flow y Alertas
+                    </a>
+                </li>
+                <li>
+                    <a href="{{ route('cxc.promesas.index') }}"
+                       style="{{ request()->routeIs('cxc.promesas.*') ? 'background: #2563eb; color: #fff; font-weight: 700;' : '' }}">
+                        <i class="fa-solid fa-handshake"></i> Promesas de Pago
+                    </a>
+                </li>
             </ul>
         </li>
         @endif

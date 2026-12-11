@@ -104,6 +104,97 @@
 
     {{-- TABLA DE RECIBOS APLICADOS A ESTA FACTURA --}}
     <h3 style="font-size: 16px; color: #0f172a; margin-bottom: 10px;">
+        <i class="fa-solid fa-handshake" style="color: #7c3aed;"></i> Promesas de Pago y Compromisos de Cobro
+    </h3>
+
+    @if(!in_array($cuenta->estado, ['PAGADA', 'ANULADA']) && $cuenta->saldo_pendiente > 0)
+        <form method="POST" action="{{ route('cxc.promesas.store') }}" style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 10px; padding: 14px 16px; margin-bottom: 14px;">
+            @csrf
+            <input type="hidden" name="id_cxc" value="{{ $cuenta->id_cxc }}">
+            <div class="search-row">
+                <div>
+                    <label>Fecha Prometida *</label>
+                    <input type="date" name="fecha_promesa" value="{{ now()->addDays(3)->toDateString() }}" class="search-input" required>
+                </div>
+                <div>
+                    <label>Monto Prometido ($) *</label>
+                    <input type="number" step="0.01" min="0.01" max="{{ $cuenta->saldo_pendiente }}" name="monto_prometido" value="{{ number_format($cuenta->saldo_pendiente, 2, '.', '') }}" class="search-input" style="width: 135px; font-weight: 700;" required>
+                </div>
+                <div>
+                    <label>Medio / Canal *</label>
+                    <select name="canal" class="search-input">
+                        @foreach(\App\Models\Cxc\CxcPromesaPago::CANALES as $cod => $txt)
+                            <option value="{{ $cod }}">{{ $txt }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div>
+                    <label>Contacto Cliente</label>
+                    <input type="text" name="contacto_cliente" placeholder="Nombre..." class="search-input" style="width: 160px;">
+                </div>
+                <div style="flex: 1; min-width: 190px;">
+                    <label>Nota / Acuerdo</label>
+                    <input type="text" name="observaciones" placeholder="Detalle del compromiso..." class="search-input" style="width: 100%;">
+                </div>
+                <input type="hidden" name="reemplazar_anteriores" value="1">
+                <button type="submit" class="btn-primary" style="background: #7c3aed;">
+                    <i class="fa-solid fa-calendar-check"></i> Agendar Promesa
+                </button>
+            </div>
+        </form>
+    @endif
+
+    <div class="erp-table-container" style="margin-bottom: 24px;">
+        <table class="erp-table">
+            <thead>
+                <tr>
+                    <th>Fecha Prometida</th>
+                    <th>Canal / Contacto</th>
+                    <th>Nota</th>
+                    <th style="text-align: right;">Monto Prometido</th>
+                    <th style="text-align: right;">Cumplido</th>
+                    <th style="text-align: center;">Estado</th>
+                    <th style="text-align: center;">Acción</th>
+                </tr>
+            </thead>
+            <tbody>
+                @forelse($cuenta->promesas as $pr)
+                    @php $estPr = $pr->estado_efectivo; @endphp
+                    <tr style="{{ $estPr === 'CANCELADA' ? 'opacity: 0.5;' : '' }}">
+                        <td style="color: #ffffff; font-weight: 700;">{{ $pr->fecha_promesa?->format('d/m/Y') }}</td>
+                        <td style="color: #e2e8f0;">{{ $pr->canal_texto }} {{ $pr->contacto_cliente ? '• '.$pr->contacto_cliente : '' }}</td>
+                        <td style="color: #cbd5e1;">
+                            {{ $pr->observaciones ?: '---' }}
+                            @if($pr->pagoCumplimiento)
+                                &nbsp;(<a href="{{ route('cxc.pagos.show', $pr->id_pago_cumplimiento) }}" style="color: #4ade80; font-weight: 700;">{{ $pr->pagoCumplimiento->numero_recibo }}</a>)
+                            @endif
+                        </td>
+                        <td style="text-align: right; color: #fbbf24; font-weight: 700;">${{ number_format($pr->monto_prometido, 2) }}</td>
+                        <td style="text-align: right; color: #4ade80; font-weight: 700;">${{ number_format($pr->monto_cumplido, 2) }}</td>
+                        <td style="text-align: center; color: #ffffff; font-weight: 700;">{{ $estPr }}</td>
+                        <td style="text-align: center;">
+                            @if(!in_array($estPr, ['CUMPLIDA', 'CANCELADA']))
+                                <form method="POST" action="{{ route('cxc.promesas.cancelar', $pr->id_promesa) }}" style="display: inline;" onsubmit="return confirm('¿Cancelar promesa?');">
+                                    @csrf
+                                    <button type="submit" class="btn-table btn-delete"><i class="fa-solid fa-xmark"></i></button>
+                                </form>
+                            @else
+                                <span style="color: #94a3b8;">---</span>
+                            @endif
+                        </td>
+                    </tr>
+                @empty
+                    <tr>
+                        <td colspan="7" style="text-align: center; padding: 14px; color: #94a3b8;">
+                            Sin promesas de pago registradas para este documento.
+                        </td>
+                    </tr>
+                @endforelse
+            </tbody>
+        </table>
+    </div>
+
+    <h3 style="font-size: 16px; color: #0f172a; margin-bottom: 10px;">
         <i class="fa-solid fa-receipt"></i> Recibos de Cobro Aplicados
     </h3>
     <div class="erp-table-container" style="margin-bottom: 24px;">

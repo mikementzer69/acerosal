@@ -78,7 +78,7 @@ class CxcController extends Controller
 
         // Filtros de listado
         $estadoFiltro = strtoupper(trim((string) $request->input('estado', 'ABIERTAS')));
-        $query = CxcCuenta::with(['cliente', 'vendedor'])
+        $query = CxcCuenta::with(['cliente', 'vendedor', 'promesasActivas'])
             ->where('id_empresa', $idEmpresa);
 
         if ($estadoFiltro === 'ABIERTAS') {
@@ -256,6 +256,8 @@ class CxcController extends Controller
             'ordenDespacho',
             'detallesPago.pago.usuario',
             'movimientos.usuario',
+            'promesas.usuario',
+            'promesas.pagoCumplimiento',
         ])
             ->where('id_empresa', $idEmpresa)
             ->findOrFail($id);

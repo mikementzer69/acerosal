@@ -2,6 +2,7 @@
 
 
 use App\Http\Controllers\ClienteController;
+use App\Http\Controllers\Cxc\CxcCashFlowController;
 use App\Http\Controllers\Cxc\CxcController;
 use App\Http\Controllers\Cxc\CxcPagoController;
 use App\Http\Controllers\Cxc\CxcReporteController;
@@ -566,6 +567,14 @@ Route::middleware(['auth.custom', 'acceso.cxc'])->prefix('cxc')->name('cxc.')->g
     Route::get('/estado-cuenta/{id_cliente?}', [CxcReporteController::class, 'estadoCuenta'])->name('reportes.estado_cuenta');
     Route::get('/estado-cuenta/{id_cliente}/pdf', [CxcReporteController::class, 'estadoCuentaPdf'])->name('reportes.estado_cuenta.pdf');
     Route::get('/estado-cuenta/{id_cliente}/excel', [CxcReporteController::class, 'estadoCuentaExcel'])->name('reportes.estado_cuenta.excel');
+
+    // Cash Flow, Alertas de Próximos a Vencer y Promesas de Pago
+    Route::get('/cash-flow', [CxcCashFlowController::class, 'index'])->name('cash_flow.index');
+    Route::get('/cash-flow/pdf', [CxcCashFlowController::class, 'exportPdf'])->name('cash_flow.pdf');
+    Route::get('/cash-flow/excel', [CxcCashFlowController::class, 'exportExcel'])->name('cash_flow.excel');
+    Route::get('/promesas', [CxcCashFlowController::class, 'promesas'])->name('promesas.index');
+    Route::post('/promesas', [CxcCashFlowController::class, 'storePromesa'])->name('promesas.store');
+    Route::post('/promesas/{id}/cancelar', [CxcCashFlowController::class, 'cancelarPromesa'])->name('promesas.cancelar');
 });
 
 // Esta ruta es solo para VER. No usa JS, no usa AJAX.

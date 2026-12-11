@@ -132,3 +132,30 @@ CREATE TABLE IF NOT EXISTS `cxc_movimientos` (
     KEY `idx_cxc_mov_pago` (`id_pago`),
     KEY `idx_cxc_mov_dte_ref` (`id_empresa`, `dte_referencia_uuid`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ----------------------------------------------------------------------------
+-- 5. TABLA: cxc_promesas_pago (Promesas de Pago y Proyección de Cash Flow)
+-- ----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `cxc_promesas_pago` (
+    `id_promesa` INT(11) UNSIGNED NOT NULL AUTO_INCREMENT,
+    `id_empresa` INT(11) NOT NULL DEFAULT 1,
+    `id_cxc` INT(11) UNSIGNED NOT NULL,
+    `id_cliente` INT(11) NOT NULL,
+    `fecha_promesa` DATE NOT NULL COMMENT 'Fecha comprometida por el cliente para realizar el pago',
+    `monto_prometido` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+    `monto_cumplido` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+    `contacto_cliente` VARCHAR(150) DEFAULT NULL COMMENT 'Persona que comprometio el pago',
+    `canal` VARCHAR(30) NOT NULL DEFAULT 'LLAMADA' COMMENT 'LLAMADA, WHATSAPP, CORREO, VISITA, OTRO',
+    `observaciones` VARCHAR(500) DEFAULT NULL,
+    `estado` VARCHAR(20) NOT NULL DEFAULT 'PENDIENTE' COMMENT 'PENDIENTE, PARCIAL, CUMPLIDA, INCUMPLIDA, CANCELADA',
+    `id_pago_cumplimiento` INT(11) UNSIGNED DEFAULT NULL,
+    `cumplida_at` DATETIME DEFAULT NULL,
+    `registrado_por` INT(11) DEFAULT NULL,
+    `created_at` TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+    `updated_at` TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id_promesa`),
+    KEY `idx_cxc_prom_emp_fecha` (`id_empresa`, `fecha_promesa`, `estado`),
+    KEY `idx_cxc_prom_cuenta` (`id_cxc`, `estado`),
+    KEY `idx_cxc_prom_cliente` (`id_empresa`, `id_cliente`),
+    CONSTRAINT `fk_cxc_prom_cuenta` FOREIGN KEY (`id_cxc`) REFERENCES `cxc_cuentas` (`id_cxc`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

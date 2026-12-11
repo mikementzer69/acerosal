@@ -94,6 +94,29 @@ class CxcCuenta extends Model
         return $this->hasMany(CxcMovimiento::class, 'id_cxc', 'id_cxc');
     }
 
+    public function promesas()
+    {
+        return $this->hasMany(CxcPromesaPago::class, 'id_cxc', 'id_cxc');
+    }
+
+    public function promesasActivas()
+    {
+        return $this->hasMany(CxcPromesaPago::class, 'id_cxc', 'id_cxc')
+            ->whereIn('estado', ['PENDIENTE', 'PARCIAL'])
+            ->orderBy('fecha_promesa', 'asc');
+    }
+
+    /**
+     * Días restantes hasta el vencimiento (negativo si ya venció).
+     */
+    public function diasParaVencer(?Carbon $fechaCorte = null): int
+    {
+        $corte = ($fechaCorte ?: now())->copy()->startOfDay();
+        $venc = $this->fecha_vencimiento ? Carbon::parse($this->fecha_vencimiento)->startOfDay() : $corte;
+
+        return (int) $corte->diffInDays($venc, false);
+    }
+
     /**
      * Días de mora a una fecha de corte (0 si aún no vence o si ya está pagada/anulada).
      */

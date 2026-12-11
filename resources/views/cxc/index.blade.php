@@ -103,6 +103,9 @@
             <a href="{{ route('cxc.reportes.antiguedad') }}" class="btn-primary" style="background: #475569; display: inline-flex; align-items: center; gap: 6px;">
                 <i class="fa-solid fa-clock-rotate-left"></i> Antigüedad de Saldos
             </a>
+            <a href="{{ route('cxc.cash_flow.index') }}" class="btn-primary" style="background: #7c3aed; display: inline-flex; align-items: center; gap: 6px;">
+                <i class="fa-solid fa-chart-line"></i> Cash Flow y Alertas
+            </a>
             <button type="button" onclick="document.getElementById('panelSyncDte').style.display = document.getElementById('panelSyncDte').style.display === 'none' ? 'block' : 'none';"
                     class="btn-primary" style="background: #0284c7; display: inline-flex; align-items: center; gap: 6px; border: none; cursor: pointer;">
                 <i class="fa-solid fa-rotate"></i> Sincronizar DTE
@@ -300,6 +303,10 @@
                         <td style="color: #f1f5f9;">{{ $c->fecha_emision?->format('d/m/Y') }}</td>
                         <td style="font-weight: 700; color: #ffffff;">{{ $c->fecha_vencimiento?->format('d/m/Y') }}</td>
                         <td style="text-align: center;">
+                            @php
+                                $diasVencer = $c->diasParaVencer();
+                                $promActiva = $c->relationLoaded('promesasActivas') ? $c->promesasActivas->first() : null;
+                            @endphp
                             @if($c->estado === 'PAGADA')
                                 <span class="badge-mora-ok">Liquidada</span>
                             @elseif($c->estado === 'ANULADA')
@@ -308,8 +315,18 @@
                                 <span class="badge-mora-danger"><i class="fa-solid fa-circle-exclamation"></i> {{ $mora }} días mora</span>
                             @elseif($mora > 0)
                                 <span class="badge-mora-warn">{{ $mora }} días mora</span>
+                            @elseif($diasVencer >= 0 && $diasVencer <= 7)
+                                <span style="background: #fef08a; color: #854d0e; padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 800; white-space: nowrap;">
+                                    {{ $diasVencer === 0 ? '¡Vence HOY!' : "Vence en {$diasVencer}d" }}
+                                </span>
                             @else
                                 <span class="badge-mora-ok">Al día ({{ $c->dias_credito }}d)</span>
+                            @endif
+
+                            @if($promActiva && !in_array($c->estado, ['PAGADA', 'ANULADA']))
+                                <div style="margin-top: 4px; font-size: 11px; color: #c084fc; font-weight: 700;">
+                                    <i class="fa-solid fa-handshake"></i> {{ $promActiva->fecha_promesa?->format('d/m') }} (${{ number_format($promActiva->monto_restante, 2) }})
+                                </div>
                             @endif
                         </td>
                         <td style="text-align: right; color: #f8fafc; font-weight: 600;">${{ number_format($c->monto_original, 2) }}</td>
