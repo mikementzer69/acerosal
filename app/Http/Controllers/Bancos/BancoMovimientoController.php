@@ -6,7 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Models\Bancos\BancoCuenta;
 use App\Models\Bancos\BancoMovimiento;
 use App\Services\Bancos\BancoService;
+use App\Services\Cxc\CxcService;
 use App\Services\SimpleXlsxExporter;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 
 class BancoMovimientoController extends Controller
@@ -245,6 +247,29 @@ class BancoMovimientoController extends Controller
             'Content-Disposition' => 'attachment; filename="Libro_Bancos_' . now()->format('Ymd') . '.xlsx"',
             'Cache-Control'       => 'max-age=0',
         ]);
+    }
+
+    /**
+     * Exporta el Libro Auxiliar de Bancos filtrado a PDF horizontal.
+     */
+    public function exportPdf(Request $request)
+    {
+        $idEmpresa = $this->idEmpresa();
+        $movimientos = $this->construirQueryMovimientos($request, $idEmpresa)
+            ->orderBy('fecha', 'asc')
+            ->orderBy('id_movimiento', 'asc')
+            ->get();
+
+        $cuentaSeleccionada = $request->filled('id_cuenta_bancaria')
+            ? BancoCuenta::where('id_empresa', $idEmpresa)->find((int) $request->id_cuenta_bancaria)
+            : null;
+
+        $empresa = app(CxcService::class)->obtenerDatosEmpresa($idEmpresa);
+
+        return Pdf::loadView('bancos.pdf.libro_bancos', compact('movimientos', 'cuentaSeleccionada', 'empresa'))
+            ->setPaper('letter', 'landscape')
+            ->setOption('isPhpEnabled', true)
+            ->download('Libro_Bancos_' . now()->format('Ymd') . '.pdf');
     }
 
     protected function construirQueryMovimientos(Request $request, int $idEmpresa)

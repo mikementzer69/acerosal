@@ -1,6 +1,7 @@
 <?php
 
 
+use App\Http\Controllers\Bancos\BancoConciliacionController;
 use App\Http\Controllers\Bancos\BancoController;
 use App\Http\Controllers\Bancos\BancoMovimientoController;
 use App\Http\Controllers\ClienteController;
@@ -602,10 +603,21 @@ Route::middleware(['auth', 'acceso.cxc'])->prefix('bancos')->name('bancos.')->gr
     Route::post('/movimientos/{id}/cheque-estado', [BancoMovimientoController::class, 'actualizarCheque'])->name('movimientos.cheque_estado');
     Route::post('/movimientos/{id}/anular', [BancoMovimientoController::class, 'anular'])->name('movimientos.anular');
     Route::get('/movimientos/excel', [BancoMovimientoController::class, 'exportExcel'])->name('movimientos.excel');
+    Route::get('/movimientos/pdf', [BancoMovimientoController::class, 'exportPdf'])->name('movimientos.pdf');
 
     // Remesas de Caja General -> Banco
     Route::get('/remesas', [BancoController::class, 'remesas'])->name('remesas.index');
     Route::post('/remesas', [BancoController::class, 'storeRemesa'])->name('remesas.store');
+
+    // Conciliación Bancaria (Manual + Importación de Extracto Excel/CSV + Acta PDF/Excel)
+    Route::get('/conciliacion', [BancoConciliacionController::class, 'index'])->name('conciliacion.index');
+    Route::post('/conciliacion/guardar', [BancoConciliacionController::class, 'guardarBorrador'])->name('conciliacion.guardar');
+    Route::post('/conciliacion/importar-extracto', [BancoConciliacionController::class, 'importarExtracto'])->name('conciliacion.importar_extracto');
+    Route::post('/conciliacion/registrar-ajuste', [BancoConciliacionController::class, 'registrarAjusteRapido'])->name('conciliacion.registrar_ajuste');
+    Route::post('/conciliacion/{id}/cerrar', [BancoConciliacionController::class, 'cerrar'])->name('conciliacion.cerrar');
+    Route::post('/conciliacion/{id}/reabrir', [BancoConciliacionController::class, 'reabrir'])->name('conciliacion.reabrir');
+    Route::get('/conciliacion/{id}/pdf', [BancoConciliacionController::class, 'exportPdf'])->name('conciliacion.pdf');
+    Route::get('/conciliacion/{id}/excel', [BancoConciliacionController::class, 'exportExcel'])->name('conciliacion.excel');
 });
 
 // Esta ruta es solo para VER. No usa JS, no usa AJAX.

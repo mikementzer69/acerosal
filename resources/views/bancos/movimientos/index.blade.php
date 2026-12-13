@@ -69,6 +69,9 @@
             <button type="button" onclick="document.getElementById('modalTraspaso').style.display='flex'" class="btn-primary" style="background: #7c3aed; border: none; cursor: pointer;">
                 <i class="fa-solid fa-right-left"></i> Traspaso entre Cuentas
             </button>
+            <a href="{{ route('bancos.movimientos.pdf', request()->query()) }}" class="btn-primary" style="background: #dc2626; text-decoration: none;">
+                <i class="fa-solid fa-file-pdf"></i> PDF
+            </a>
             <a href="{{ route('bancos.movimientos.excel', request()->query()) }}" class="btn-primary" style="background: #15803d; text-decoration: none;">
                 <i class="fa-solid fa-file-excel"></i> Excel
             </a>

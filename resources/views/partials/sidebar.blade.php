@@ -259,6 +259,12 @@
                         <i class="fa-solid fa-money-bill-transfer"></i> Remesas Caja &rarr; Banco
                     </a>
                 </li>
+                <li>
+                    <a href="{{ route('bancos.conciliacion.index') }}"
+                       style="{{ request()->routeIs('bancos.conciliacion.*') ? 'background: #059669; color: #fff; font-weight: 700;' : '' }}">
+                        <i class="fa-solid fa-scale-balanced"></i> Conciliación Bancaria
+                    </a>
+                </li>
             </ul>
         </li>
         @endif
