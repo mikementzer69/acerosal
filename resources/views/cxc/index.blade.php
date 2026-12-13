@@ -287,6 +287,16 @@
             </div>
 
             <div>
+                <label>Ordenar por:</label>
+                <select name="orden" class="search-input" style="min-width: 195px;" onchange="this.form.submit()">
+                    <option value="cliente_fecha" {{ ($orden ?? 'cliente_fecha') === 'cliente_fecha' ? 'selected' : '' }}>Cliente (A–Z) y Fecha ↑</option>
+                    <option value="vencimiento" {{ ($orden ?? '') === 'vencimiento' ? 'selected' : '' }}>Más Vencidas / Urgentes ↑</option>
+                    <option value="mayor_saldo" {{ ($orden ?? '') === 'mayor_saldo' ? 'selected' : '' }}>Mayor Saldo Pendiente ↓</option>
+                    <option value="emision_desc" {{ ($orden ?? '') === 'emision_desc' ? 'selected' : '' }}>Emisión Más Reciente ↓</option>
+                </select>
+            </div>
+
+            <div>
                 <label>Mostrar:</label>
                 <select name="per_page" class="search-input" style="min-width: 85px;" onchange="this.form.submit()">
                     @foreach([10, 15, 25, 50, 100] as $n)

@@ -129,10 +129,32 @@ class CxcController extends Controller
             $query->whereDate('fecha_emision', '<=', $request->fecha_fin);
         }
 
+        $orden = strtolower(trim((string) $request->input('orden', 'cliente_fecha')));
+        if (!in_array($orden, ['cliente_fecha', 'vencimiento', 'mayor_saldo', 'emision_desc'], true)) {
+            $orden = 'cliente_fecha';
+        }
+
+        if ($orden === 'cliente_fecha') {
+            $query->orderBy(
+                Cliente::select('nombre')->whereColumn('clientes.id_cliente', 'cxc_cuentas.id_cliente')->limit(1),
+                'asc'
+            )
+            ->orderBy('fecha_emision', 'asc')
+            ->orderBy('fecha_vencimiento', 'asc')
+            ->orderBy('id_cxc', 'asc');
+        } elseif ($orden === 'mayor_saldo') {
+            $query->orderBy('saldo_pendiente', 'desc')
+                ->orderBy('fecha_vencimiento', 'asc');
+        } elseif ($orden === 'emision_desc') {
+            $query->orderBy('fecha_emision', 'desc')
+                ->orderBy('id_cxc', 'desc');
+        } else {
+            $query->orderBy('fecha_vencimiento', 'asc')
+                ->orderBy('id_cxc', 'desc');
+        }
+
         $perPage = in_array((int) $request->per_page, [10, 15, 25, 50, 100], true) ? (int) $request->per_page : 15;
-        $cuentas = $query->orderBy('fecha_vencimiento', 'asc')
-            ->orderBy('id_cxc', 'desc')
-            ->paginate($perPage)
+        $cuentas = $query->paginate($perPage)
             ->withQueryString();
 
         $clientes = Cliente::where('estado', '!=', 'ELIMINADO')->orderBy('nombre')->get();
@@ -146,6 +168,7 @@ class CxcController extends Controller
             'vendedores',
             'tiposDocumento',
             'estadoFiltro',
+            'orden',
             'perPage'
         ));
     }
