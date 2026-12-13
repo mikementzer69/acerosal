@@ -118,6 +118,9 @@
             <a href="{{ route('bancos.conciliacion.index') }}" class="btn-primary" style="background: #0284c7; text-decoration: none;">
                 <i class="fa-solid fa-scale-balanced"></i> Conciliación Bancaria
             </a>
+            <a href="{{ route('bancos.flujo_neto.index') }}" class="btn-primary" style="background: #0f766e; text-decoration: none;">
+                <i class="fa-solid fa-water"></i> Flujo Neto 360°
+            </a>
         </div>
     </div>
 

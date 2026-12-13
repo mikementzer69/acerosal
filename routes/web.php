@@ -3,6 +3,7 @@
 
 use App\Http\Controllers\Bancos\BancoConciliacionController;
 use App\Http\Controllers\Bancos\BancoController;
+use App\Http\Controllers\Bancos\BancoFlujoNetoController;
 use App\Http\Controllers\Bancos\BancoMovimientoController;
 use App\Http\Controllers\ClienteController;
 use App\Http\Controllers\Cxc\CxcCashFlowController;
@@ -621,6 +622,11 @@ Route::middleware(['auth', 'acceso.cxc'])->prefix('bancos')->name('bancos.')->gr
     Route::post('/conciliacion/{id}/reabrir', [BancoConciliacionController::class, 'reabrir'])->name('conciliacion.reabrir');
     Route::get('/conciliacion/{id}/pdf', [BancoConciliacionController::class, 'exportPdf'])->name('conciliacion.pdf');
     Route::get('/conciliacion/{id}/excel', [BancoConciliacionController::class, 'exportExcel'])->name('conciliacion.excel');
+
+    // Cash Flow Neto Consolidado (Tesorería 360°: Bancos + CxC - CxP)
+    Route::get('/flujo-neto', [BancoFlujoNetoController::class, 'index'])->name('flujo_neto.index');
+    Route::get('/flujo-neto/pdf', [BancoFlujoNetoController::class, 'exportPdf'])->name('flujo_neto.pdf');
+    Route::get('/flujo-neto/excel', [BancoFlujoNetoController::class, 'exportExcel'])->name('flujo_neto.excel');
 });
 
 /*

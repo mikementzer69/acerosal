@@ -265,6 +265,12 @@
                         <i class="fa-solid fa-scale-balanced"></i> Conciliación Bancaria
                     </a>
                 </li>
+                <li>
+                    <a href="{{ route('bancos.flujo_neto.index') }}"
+                       style="{{ request()->routeIs('bancos.flujo_neto.*') ? 'background: #059669; color: #fff; font-weight: 700;' : '' }}">
+                        <i class="fa-solid fa-water"></i> Flujo de Caja Neto 360°
+                    </a>
+                </li>
             </ul>
         </li>
 
