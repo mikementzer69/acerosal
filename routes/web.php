@@ -1,6 +1,8 @@
 <?php
 
 
+use App\Http\Controllers\Bancos\BancoController;
+use App\Http\Controllers\Bancos\BancoMovimientoController;
 use App\Http\Controllers\ClienteController;
 use App\Http\Controllers\Cxc\CxcCashFlowController;
 use App\Http\Controllers\Cxc\CxcController;
@@ -580,6 +582,30 @@ Route::middleware(['auth.custom', 'acceso.cxc'])->prefix('cxc')->name('cxc.')->g
     Route::get('/promesas', [CxcCashFlowController::class, 'promesas'])->name('promesas.index');
     Route::post('/promesas', [CxcCashFlowController::class, 'storePromesa'])->name('promesas.store');
     Route::post('/promesas/{id}/cancelar', [CxcCashFlowController::class, 'cancelarPromesa'])->name('promesas.cancelar');
+});
+
+/*
+|--------------------------------------------------------------------------
+| MÓDULO DE BANCOS Y TESORERÍA (Contador y Administración)
+|--------------------------------------------------------------------------
+*/
+Route::middleware(['auth', 'acceso.cxc'])->prefix('bancos')->name('bancos.')->group(function () {
+    Route::get('/', [BancoController::class, 'index'])->name('index');
+    Route::post('/cuentas', [BancoController::class, 'storeCuenta'])->name('cuentas.store');
+    Route::put('/cuentas/{id}', [BancoController::class, 'updateCuenta'])->name('cuentas.update');
+    Route::post('/chequeras', [BancoController::class, 'storeChequera'])->name('chequeras.store');
+
+    // Libro Auxiliar de Bancos y Traspasos
+    Route::get('/movimientos', [BancoMovimientoController::class, 'index'])->name('movimientos.index');
+    Route::post('/movimientos', [BancoMovimientoController::class, 'store'])->name('movimientos.store');
+    Route::post('/movimientos/traspaso', [BancoMovimientoController::class, 'storeTraspaso'])->name('movimientos.traspaso');
+    Route::post('/movimientos/{id}/cheque-estado', [BancoMovimientoController::class, 'actualizarCheque'])->name('movimientos.cheque_estado');
+    Route::post('/movimientos/{id}/anular', [BancoMovimientoController::class, 'anular'])->name('movimientos.anular');
+    Route::get('/movimientos/excel', [BancoMovimientoController::class, 'exportExcel'])->name('movimientos.excel');
+
+    // Remesas de Caja General -> Banco
+    Route::get('/remesas', [BancoController::class, 'remesas'])->name('remesas.index');
+    Route::post('/remesas', [BancoController::class, 'storeRemesa'])->name('remesas.store');
 });
 
 // Esta ruta es solo para VER. No usa JS, no usa AJAX.

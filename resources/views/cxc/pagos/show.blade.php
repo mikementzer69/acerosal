@@ -79,6 +79,22 @@
                 Ver Estado de Cuenta &rarr;
             </a>
         </div>
+        @if($pago->cuentaBancaria)
+            <div>
+                <div style="font-size: 11px; color: #059669; text-transform: uppercase; font-weight: 700;">Ingreso en Bancos / Caja</div>
+                <div style="font-size: 14px; font-weight: 800; color: #0f172a; margin-top: 2px;">
+                    {{ $pago->cuentaBancaria->nombre_banco }} ({{ $pago->cuentaBancaria->numero_cuenta }})
+                </div>
+                <div style="font-size: 12px; margin-top: 2px;">
+                    <a href="{{ route('bancos.movimientos.index', ['id_cuenta_bancaria' => $pago->id_cuenta_bancaria]) }}" style="color: #059669; font-weight: 700; text-decoration: none;">
+                        Ver en Libro de Bancos &rarr;
+                    </a>
+                    @if($pago->remesa)
+                        · <span style="color: #7c3aed; font-weight: 700;">Remesa {{ $pago->remesa->numero_remesa }}</span>
+                    @endif
+                </div>
+            </div>
+        @endif
     </div>
 
     {{-- DETALLE DE FACTURAS APLICADAS --}}

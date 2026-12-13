@@ -70,6 +70,14 @@ class CxcPagoController extends Controller
         $tiposAplicacion = CxcPagoDetalle::TIPOS_APLICACION;
         $reciboSugerido = $this->cxcService->generarSiguienteNumeroRecibo($idEmpresa);
 
+        $cuentasBancarias = \Illuminate\Support\Facades\Schema::hasTable('bancos_cuentas')
+            ? \App\Models\Bancos\BancoCuenta::where('id_empresa', $idEmpresa)
+                ->where('activa', 1)
+                ->orderByRaw("CASE WHEN tipo_cuenta IN ('CORRIENTE','AHORRO') THEN 0 ELSE 1 END")
+                ->orderBy('nombre_banco')
+                ->get()
+            : collect();
+
         $idCxcPreseleccionada = null;
         $idClientePreseleccionado = $request->filled('id_cliente') ? (int) $request->id_cliente : null;
 
@@ -86,6 +94,7 @@ class CxcPagoController extends Controller
             'formasPago',
             'tiposAplicacion',
             'reciboSugerido',
+            'cuentasBancarias',
             'idClientePreseleccionado',
             'idCxcPreseleccionada'
         ));
@@ -100,6 +109,7 @@ class CxcPagoController extends Controller
             'id_cliente'                     => 'required|integer|exists:clientes,id_cliente',
             'fecha_pago'                     => 'required|date',
             'forma_pago'                     => 'required|string|max:10',
+            'id_cuenta_bancaria'             => 'nullable|integer',
             'banco'                          => 'nullable|string|max:100',
             'referencia'                     => 'nullable|string|max:100',
             'observaciones'                  => 'nullable|string|max:500',
@@ -111,7 +121,7 @@ class CxcPagoController extends Controller
 
         try {
             $pago = $this->cxcService->registrarPago(
-                $request->only(['id_cliente', 'fecha_pago', 'forma_pago', 'banco', 'referencia', 'observaciones', 'numero_recibo']),
+                $request->only(['id_cliente', 'fecha_pago', 'forma_pago', 'id_cuenta_bancaria', 'banco', 'referencia', 'observaciones', 'numero_recibo']),
                 $request->input('aplicaciones', []),
                 $this->idEmpresa(),
                 $this->idUsuario()
@@ -131,7 +141,7 @@ class CxcPagoController extends Controller
     public function show($id)
     {
         $idEmpresa = $this->idEmpresa();
-        $pago = CxcPago::with(['cliente', 'usuario', 'anulador', 'detalles.cuenta'])
+        $pago = CxcPago::with(['cliente', 'usuario', 'anulador', 'detalles.cuenta', 'cuentaBancaria', 'movimientoBanco', 'remesa'])
             ->where('id_empresa', $idEmpresa)
             ->findOrFail($id);
 
@@ -147,7 +157,7 @@ class CxcPagoController extends Controller
     public function reciboPdf($id)
     {
         $idEmpresa = $this->idEmpresa();
-        $pago = CxcPago::with(['cliente', 'usuario', 'anulador', 'detalles.cuenta'])
+        $pago = CxcPago::with(['cliente', 'usuario', 'anulador', 'detalles.cuenta', 'cuentaBancaria', 'movimientoBanco', 'remesa'])
             ->where('id_empresa', $idEmpresa)
             ->findOrFail($id);
 

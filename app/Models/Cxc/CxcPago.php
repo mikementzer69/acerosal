@@ -28,6 +28,9 @@ class CxcPago extends Model
         'numero_recibo',
         'fecha_pago',
         'forma_pago',
+        'id_cuenta_bancaria',
+        'id_movimiento_banco',
+        'id_remesa',
         'banco',
         'referencia',
         'monto_total',
@@ -74,6 +77,21 @@ class CxcPago extends Model
     public function movimientos()
     {
         return $this->hasMany(CxcMovimiento::class, 'id_pago', 'id_pago');
+    }
+
+    public function cuentaBancaria()
+    {
+        return $this->belongsTo(\App\Models\Bancos\BancoCuenta::class, 'id_cuenta_bancaria', 'id_cuenta_bancaria');
+    }
+
+    public function movimientoBanco()
+    {
+        return $this->belongsTo(\App\Models\Bancos\BancoMovimiento::class, 'id_movimiento_banco', 'id_movimiento');
+    }
+
+    public function remesa()
+    {
+        return $this->belongsTo(\App\Models\Bancos\BancoRemesa::class, 'id_remesa', 'id_remesa');
     }
 
     public function getFormaPagoTextoAttribute(): string

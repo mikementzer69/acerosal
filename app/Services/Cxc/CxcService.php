@@ -717,27 +717,57 @@ class CxcService
 
             $montoTotalRecibo = round($montoTotalRecibo, 2);
 
-            $pago = CxcPago::create([
+            // Determinar si hay cuenta bancaria / caja destino vinculada
+            $idCuentaBancaria = !empty($cabecera['id_cuenta_bancaria']) ? (int) $cabecera['id_cuenta_bancaria'] : null;
+            $bancoNombreTxt = !empty($cabecera['banco']) ? trim((string) $cabecera['banco']) : null;
+            $tieneModuloBancos = Schema::hasTable('bancos_cuentas') && Schema::hasColumn('cxc_pagos', 'id_cuenta_bancaria');
+
+            if ($tieneModuloBancos && $idCuentaBancaria) {
+                $ctaBancoObj = \App\Models\Bancos\BancoCuenta::where('id_empresa', $idEmpresa)
+                    ->where('id_cuenta_bancaria', $idCuentaBancaria)
+                    ->where('activa', 1)
+                    ->first();
+                if ($ctaBancoObj) {
+                    if (!$bancoNombreTxt) {
+                        $bancoNombreTxt = $ctaBancoObj->nombre_banco . ' (' . $ctaBancoObj->numero_cuenta . ')';
+                    }
+                } else {
+                    $idCuentaBancaria = null;
+                }
+            } else {
+                $idCuentaBancaria = null;
+            }
+
+            $datosPago = [
                 'id_empresa'     => $idEmpresa,
                 'id_cliente'     => $idCliente,
                 'numero_recibo'  => $numeroRecibo,
                 'fecha_pago'     => $fechaPago,
                 'forma_pago'     => $formaPago,
-                'banco'          => !empty($cabecera['banco']) ? trim((string) $cabecera['banco']) : null,
+                'banco'          => $bancoNombreTxt,
                 'referencia'     => !empty($cabecera['referencia']) ? trim((string) $cabecera['referencia']) : null,
                 'monto_total'    => $montoTotalRecibo,
                 'observaciones'  => !empty($cabecera['observaciones']) ? trim((string) $cabecera['observaciones']) : null,
                 'registrado_por' => $idUsuario,
                 'estado'         => 'APLICADO',
-            ]);
+            ];
+            if ($tieneModuloBancos && $idCuentaBancaria) {
+                $datosPago['id_cuenta_bancaria'] = $idCuentaBancaria;
+            }
+
+            $pago = CxcPago::create($datosPago);
 
             $docsAplicadosTxt = [];
+            $montoIngresoBanco = 0.00;
 
             foreach ($lineasLimpias as $linea) {
                 /** @var CxcCuenta $cuenta */
                 $cuenta = $cuentasLock->get($linea['id_cxc']);
                 $saldoAnterior = round((float) $cuenta->saldo_pendiente, 2);
                 $aplicar = min($saldoAnterior, $linea['monto_aplicado']);
+                if ($linea['tipo_aplicacion'] === 'ABONO') {
+                    $montoIngresoBanco = round($montoIngresoBanco + $aplicar, 2);
+                }
                 $saldoPosterior = max(0.00, round($saldoAnterior - $aplicar, 2));
                 $nuevoAbonado = round((float) $cuenta->monto_abonado + $aplicar, 2);
                 $nuevoEstado = $saldoPosterior <= 0.004 ? 'PAGADA' : 'PARCIAL';
@@ -826,6 +856,24 @@ class CxcService
                 'id_usuario'      => $idUsuario,
             ]);
 
+            // Registrar automáticamente el ingreso en Libro de Bancos / Caja si se seleccionó cuenta y es cobro monetario
+            if ($tieneModuloBancos && $idCuentaBancaria && $formaPago !== '99' && $montoIngresoBanco > 0.004) {
+                $movBanco = app(\App\Services\Bancos\BancoService::class)->registrarMovimiento([
+                    'id_cuenta_bancaria'  => $idCuentaBancaria,
+                    'fecha'               => $fechaPago,
+                    'tipo'                => 'INGRESO',
+                    'subtipo'             => 'DEPOSITO_CXC',
+                    'numero_documento'    => $pago->referencia ?: $numeroRecibo,
+                    'beneficiario_origen' => $cliente->nombre,
+                    'concepto'            => "Cobro CxC Recibo {$numeroRecibo} — {$cliente->nombre} ({$resumenDocs})",
+                    'monto'               => $montoIngresoBanco,
+                    'origen_modulo'       => 'CXC',
+                    'origen_id'           => $pago->id_pago,
+                ], $idEmpresa, $idUsuario);
+
+                $pago->update(['id_movimiento_banco' => $movBanco->id_movimiento]);
+            }
+
             return $pago->load(['cliente', 'detalles.cuenta', 'usuario']);
         });
     }
@@ -849,6 +897,30 @@ class CxcService
 
             if ($pago->estado === 'ANULADO') {
                 throw new \RuntimeException("El recibo {$pago->numero_recibo} ya se encuentra anulado.");
+            }
+
+            // Si el recibo ya fue incluido en una remesa bancaria activa, exigir anular la remesa primero
+            if (Schema::hasColumn('cxc_pagos', 'id_remesa') && !empty($pago->id_remesa)) {
+                $remesaActiva = DB::table('bancos_remesas')
+                    ->where('id_remesa', $pago->id_remesa)
+                    ->where('estado', 'APLICADA')
+                    ->first();
+                if ($remesaActiva) {
+                    throw new \RuntimeException(
+                        "El recibo {$pago->numero_recibo} ya fue incluido en la Remesa Bancaria {$remesaActiva->numero_remesa}. Anule primero esa remesa en el módulo de Bancos."
+                    );
+                }
+            }
+
+            // Si el recibo generó un movimiento en Bancos/Caja, revertirlo dentro de la misma transacción
+            if (Schema::hasTable('bancos_movimientos') && !empty($pago->id_movimiento_banco)) {
+                app(\App\Services\Bancos\BancoService::class)->anularMovimiento(
+                    (int) $pago->id_movimiento_banco,
+                    "Anulación Recibo CxC {$pago->numero_recibo}: {$motivo}",
+                    $idEmpresa,
+                    $idUsuario,
+                    true
+                );
             }
 
             $idsCuentas = $pago->detalles->pluck('id_cxc')->unique()->sort()->values()->all();

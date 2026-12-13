@@ -132,9 +132,10 @@
         <div id="bannerCreditoCliente" style="display: none; padding: 12px 16px; border-radius: 8px; margin-bottom: 16px; font-size: 13px;"></div>
 
         <div style="display: flex; gap: 18px; flex-wrap: wrap; margin-bottom: 18px;">
-            <div style="flex: 1.2; min-width: 220px;">
+            <div style="flex: 1.1; min-width: 210px;">
                 <label style="display: block; margin-bottom: 6px;">Forma de Pago *</label>
-                <select name="forma_pago" style="width: 100%; height: 42px; padding: 6px 10px; background: #111; color: #fff; border: 1px solid #444; border-radius: 4px;">
+                <select name="forma_pago" id="selFormaPagoCxc" onchange="sugerirCuentaPorFormaPago()"
+                        style="width: 100%; height: 42px; padding: 6px 10px; background: #111; color: #fff; border: 1px solid #444; border-radius: 4px;">
                     @foreach($formasPago as $cod => $txt)
                         <option value="{{ $cod }}" {{ old('forma_pago', '05') === (string)$cod ? 'selected' : '' }}>
                             {{ $cod }} — {{ $txt }}
@@ -143,24 +144,55 @@
                 </select>
             </div>
 
-            <div style="flex: 1; min-width: 180px;">
-                <label style="display: block; margin-bottom: 6px;">Banco (Opcional)</label>
-                <input type="text" name="banco" value="{{ old('banco') }}" placeholder="Ej. Agrícola, Cuscatlán, BAC..."
-                       style="width: 100%; padding: 10px; background: #111; color: #fff; border: 1px solid #444; border-radius: 4px;">
+            <div style="flex: 1.4; min-width: 240px;">
+                <label style="display: block; margin-bottom: 6px; color: #4ade80;">
+                    <i class="fa-solid fa-building-columns"></i> Cuenta Bancaria / Caja Destino
+                </label>
+                <select name="id_cuenta_bancaria" id="selCuentaBancoCxc"
+                        style="width: 100%; height: 42px; padding: 6px 10px; background: #111; color: #fff; border: 1px solid #10b981; border-radius: 4px;">
+                    <option value="">-- Sin asignar a Bancos (solo CxC) --</option>
+                    @foreach(($cuentasBancarias ?? collect()) as $ctaBco)
+                        <option value="{{ $ctaBco->id_cuenta_bancaria }}"
+                                data-tipo="{{ $ctaBco->tipo_cuenta }}"
+                                data-defecto="{{ $ctaBco->es_caja_defecto ? '1' : '0' }}"
+                                {{ (string)old('id_cuenta_bancaria') === (string)$ctaBco->id_cuenta_bancaria ? 'selected' : '' }}>
+                            {{ $ctaBco->nombre_banco }} — {{ $ctaBco->numero_cuenta }} ({{ $ctaBco->tipo_texto }})
+                        </option>
+                    @endforeach
+                </select>
             </div>
 
-            <div style="flex: 1; min-width: 190px;">
+            <div style="flex: 1; min-width: 180px;">
                 <label style="display: block; margin-bottom: 6px;">N° Referencia / Cheque / Comprobante</label>
                 <input type="text" name="referencia" value="{{ old('referencia') }}" placeholder="N° transferencia, cheque o retención"
                        style="width: 100%; padding: 10px; background: #111; color: #fff; border: 1px solid #444; border-radius: 4px;">
             </div>
 
-            <div style="flex: 1.4; min-width: 220px;">
+            <div style="flex: 1.2; min-width: 210px;">
                 <label style="display: block; margin-bottom: 6px;">Observaciones</label>
                 <input type="text" name="observaciones" value="{{ old('observaciones') }}" placeholder="Concepto adicional del recibo..."
                        style="width: 100%; padding: 10px; background: #111; color: #fff; border: 1px solid #444; border-radius: 4px;">
             </div>
         </div>
+        <script>
+        function sugerirCuentaPorFormaPago() {
+            const fp = document.getElementById('selFormaPagoCxc')?.value;
+            const selCta = document.getElementById('selCuentaBancoCxc');
+            if (!selCta) return;
+            if (fp === '99') {
+                selCta.value = '';
+                return;
+            }
+            if (fp === '01') {
+                for (const opt of selCta.options) {
+                    if (opt.dataset.defecto === '1' || opt.dataset.tipo === 'CAJA_GENERAL') {
+                        selCta.value = opt.value;
+                        return;
+                    }
+                }
+            }
+        }
+        </script>
 
         {{-- 2. BARRA DE DISTRIBUCIÓN AUTOMÁTICA (FIFO) Y TABLA DE FACTURAS --}}
         <h5 style="border-bottom: 1px solid #334155; padding-bottom: 8px;">

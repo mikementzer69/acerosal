@@ -228,6 +228,39 @@
                 </li>
             </ul>
         </li>
+
+        <!-- BANCOS Y TESORERÍA (Contador y Administración) -->
+        @php
+            $enBancos = request()->is('bancos*');
+        @endphp
+        <li class="sidebar-section">
+            <button class="sidebar-item" onclick="toggleSubmenu('bancosMenu')">
+                <i class="fa-solid fa-building-columns"></i>
+                <span class="item-text">Bancos y Tesorería</span>
+                <i class="fa-solid fa-chevron-down arrow {{ $enBancos ? 'rotate' : '' }}"></i>
+            </button>
+
+            <ul id="bancosMenu" class="sidebar-submenu {{ $enBancos ? 'open' : '' }}">
+                <li>
+                    <a href="{{ route('bancos.index') }}"
+                       style="{{ request()->routeIs('bancos.index') ? 'background: #059669; color: #fff; font-weight: 700;' : '' }}">
+                        <i class="fa-solid fa-landmark"></i> Cuentas y Saldos
+                    </a>
+                </li>
+                <li>
+                    <a href="{{ route('bancos.movimientos.index') }}"
+                       style="{{ request()->routeIs('bancos.movimientos.*') ? 'background: #059669; color: #fff; font-weight: 700;' : '' }}">
+                        <i class="fa-solid fa-book-open"></i> Libro de Bancos
+                    </a>
+                </li>
+                <li>
+                    <a href="{{ route('bancos.remesas.index') }}"
+                       style="{{ request()->routeIs('bancos.remesas.*') ? 'background: #059669; color: #fff; font-weight: 700;' : '' }}">
+                        <i class="fa-solid fa-money-bill-transfer"></i> Remesas Caja &rarr; Banco
+                    </a>
+                </li>
+            </ul>
+        </li>
         @endif
 
         <!-- IVA (Oculto para Bodegueros) -->
