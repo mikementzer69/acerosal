@@ -213,6 +213,8 @@
                                 {{ $m->subtipo_texto }}
                                 @if($m->origen_modulo === 'CXC' && $m->origen_id)
                                     · <a href="{{ route('cxc.pagos.show', $m->origen_id) }}" style="color: #4ade80; font-weight: 700;">Ver Recibo CxC &rarr;</a>
+                                @elseif($m->origen_modulo === 'CXP' && $m->origen_id)
+                                    · <a href="{{ route('cxp.pagos.show', $m->origen_id) }}" style="color: #fbbf24; font-weight: 700;">Ver Egreso CxP &rarr;</a>
                                 @endif
                             </div>
                         </td>

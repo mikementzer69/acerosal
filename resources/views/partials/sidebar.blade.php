@@ -267,6 +267,57 @@
                 </li>
             </ul>
         </li>
+
+        <!-- CUENTAS POR PAGAR (Contador y Administración) -->
+        @php
+            $enCxp = request()->is('cxp*');
+        @endphp
+        <li class="sidebar-section">
+            <button class="sidebar-item" onclick="toggleSubmenu('cxpMenu')">
+                <i class="fa-solid fa-file-invoice-dollar"></i>
+                <span class="item-text">Cuentas x Pagar</span>
+                <i class="fa-solid fa-chevron-down arrow {{ $enCxp ? 'rotate' : '' }}"></i>
+            </button>
+
+            <ul id="cxpMenu" class="sidebar-submenu {{ $enCxp ? 'open' : '' }}">
+                <li>
+                    <a href="{{ route('cxp.index') }}"
+                       style="{{ request()->routeIs('cxp.index') ? 'background: #d97706; color: #fff; font-weight: 700;' : '' }}">
+                        <i class="fa-solid fa-building-user"></i> Cartera Proveedores
+                    </a>
+                </li>
+                <li>
+                    <a href="{{ route('cxp.pagos.create') }}"
+                       style="{{ request()->routeIs('cxp.pagos.create') ? 'background: #d97706; color: #fff; font-weight: 700;' : '' }}">
+                        <i class="fa-solid fa-money-check-dollar"></i> Registrar Pago / Egreso
+                    </a>
+                </li>
+                <li>
+                    <a href="{{ route('cxp.pagos.index') }}"
+                       style="{{ request()->routeIs('cxp.pagos.index') || request()->routeIs('cxp.pagos.show') ? 'background: #d97706; color: #fff; font-weight: 700;' : '' }}">
+                        <i class="fa-solid fa-receipt"></i> Historial de Egresos
+                    </a>
+                </li>
+                <li>
+                    <a href="{{ route('cxp.cargos.create') }}"
+                       style="{{ request()->routeIs('cxp.cargos.*') ? 'background: #d97706; color: #fff; font-weight: 700;' : '' }}">
+                        <i class="fa-solid fa-file-circle-plus"></i> Nueva Factura / Gasto
+                    </a>
+                </li>
+                <li>
+                    <a href="{{ route('cxp.reportes.antiguedad') }}"
+                       style="{{ request()->routeIs('cxp.reportes.antiguedad*') ? 'background: #d97706; color: #fff; font-weight: 700;' : '' }}">
+                        <i class="fa-solid fa-clock-rotate-left"></i> Antigüedad CxP
+                    </a>
+                </li>
+                <li>
+                    <a href="{{ route('cxp.reportes.estado_cuenta') }}"
+                       style="{{ request()->routeIs('cxp.reportes.estado_cuenta*') ? 'background: #d97706; color: #fff; font-weight: 700;' : '' }}">
+                        <i class="fa-solid fa-address-card"></i> Estado Cta. Proveedor
+                    </a>
+                </li>
+            </ul>
+        </li>
         @endif
 
         <!-- IVA (Oculto para Bodegueros) -->

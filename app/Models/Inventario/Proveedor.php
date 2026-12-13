@@ -26,4 +26,14 @@ class Proveedor extends Model
     {
         return $query->where('eliminado', 0);
     }
+
+    public function cuentasPorPagar()
+    {
+        return $this->hasMany(\App\Models\Cxp\CxpCuenta::class, 'id_proveedor', 'id_proveedor');
+    }
+
+    public function pagosCxp()
+    {
+        return $this->hasMany(\App\Models\Cxp\CxpPago::class, 'id_proveedor', 'id_proveedor');
+    }
 }

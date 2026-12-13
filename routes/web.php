@@ -10,6 +10,9 @@ use App\Http\Controllers\Cxc\CxcController;
 use App\Http\Controllers\Cxc\CxcImportSaldoController;
 use App\Http\Controllers\Cxc\CxcPagoController;
 use App\Http\Controllers\Cxc\CxcReporteController;
+use App\Http\Controllers\Cxp\CxpController;
+use App\Http\Controllers\Cxp\CxpPagoController;
+use App\Http\Controllers\Cxp\CxpReporteController;
 use App\Http\Controllers\Iva\CorrelativoDteController;
 use App\Http\Controllers\Iva\EmisorDteController;
 use App\Http\Controllers\Iva\ReporteVentasDiariasController;
@@ -618,6 +621,33 @@ Route::middleware(['auth', 'acceso.cxc'])->prefix('bancos')->name('bancos.')->gr
     Route::post('/conciliacion/{id}/reabrir', [BancoConciliacionController::class, 'reabrir'])->name('conciliacion.reabrir');
     Route::get('/conciliacion/{id}/pdf', [BancoConciliacionController::class, 'exportPdf'])->name('conciliacion.pdf');
     Route::get('/conciliacion/{id}/excel', [BancoConciliacionController::class, 'exportExcel'])->name('conciliacion.excel');
+});
+
+/*
+|--------------------------------------------------------------------------
+| MÓDULO DE CUENTAS POR PAGAR (CxP — Proveedores y Gastos)
+|--------------------------------------------------------------------------
+*/
+Route::middleware(['auth', 'acceso.cxc'])->prefix('cxp')->name('cxp.')->group(function () {
+    Route::get('/', [CxpController::class, 'index'])->name('index');
+    Route::post('/sincronizar-compras', [CxpController::class, 'sincronizarCompras'])->name('sincronizar_compras');
+    Route::get('/cargos/nuevo', [CxpController::class, 'createCargo'])->name('cargos.create');
+    Route::post('/cargos', [CxpController::class, 'storeCargo'])->name('cargos.store');
+    Route::post('/cuentas/{id}/anular', [CxpController::class, 'anularCuenta'])->name('cuentas.anular');
+    Route::get('/ajax/facturas-pendientes/{id_proveedor}', [CxpController::class, 'facturasPendientesAjax'])->name('ajax.facturas_pendientes');
+
+    // Comprobantes de Egreso / Pagos a Proveedores
+    Route::get('/pagos', [CxpPagoController::class, 'index'])->name('pagos.index');
+    Route::get('/pagos/nuevo', [CxpPagoController::class, 'create'])->name('pagos.create');
+    Route::post('/pagos', [CxpPagoController::class, 'store'])->name('pagos.store');
+    Route::get('/pagos/{id}', [CxpPagoController::class, 'show'])->name('pagos.show');
+    Route::get('/pagos/{id}/pdf', [CxpPagoController::class, 'comprobantePdf'])->name('pagos.pdf');
+    Route::post('/pagos/{id}/anular', [CxpPagoController::class, 'anular'])->name('pagos.anular');
+
+    // Reportes CxP
+    Route::get('/reportes/antiguedad', [CxpReporteController::class, 'antiguedad'])->name('reportes.antiguedad');
+    Route::get('/reportes/antiguedad/excel', [CxpReporteController::class, 'antiguedadExcel'])->name('reportes.antiguedad.excel');
+    Route::get('/estado-cuenta/{id_proveedor?}', [CxpReporteController::class, 'estadoCuenta'])->name('reportes.estado_cuenta');
 });
 
 // Esta ruta es solo para VER. No usa JS, no usa AJAX.
