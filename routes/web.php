@@ -12,6 +12,7 @@ use App\Http\Controllers\Cxc\CxcImportSaldoController;
 use App\Http\Controllers\Cxc\CxcPagoController;
 use App\Http\Controllers\Cxc\CxcReporteController;
 use App\Http\Controllers\Cxp\CxpController;
+use App\Http\Controllers\Cxp\CxpDteImportController;
 use App\Http\Controllers\Cxp\CxpPagoController;
 use App\Http\Controllers\Cxp\CxpReporteController;
 use App\Http\Controllers\Iva\CorrelativoDteController;
@@ -639,6 +640,9 @@ Route::middleware(['auth', 'acceso.cxc'])->prefix('cxp')->name('cxp.')->group(fu
     Route::post('/sincronizar-compras', [CxpController::class, 'sincronizarCompras'])->name('sincronizar_compras');
     Route::get('/cargos/nuevo', [CxpController::class, 'createCargo'])->name('cargos.create');
     Route::post('/cargos', [CxpController::class, 'storeCargo'])->name('cargos.store');
+    Route::get('/importar-dte', [CxpDteImportController::class, 'index'])->name('dte.importar');
+    Route::post('/importar-dte/previsualizar', [CxpDteImportController::class, 'previsualizar'])->name('dte.importar.previsualizar');
+    Route::post('/importar-dte/confirmar', [CxpDteImportController::class, 'confirmar'])->name('dte.importar.confirmar');
     Route::post('/cuentas/{id}/anular', [CxpController::class, 'anularCuenta'])->name('cuentas.anular');
     Route::get('/ajax/facturas-pendientes/{id_proveedor}', [CxpController::class, 'facturasPendientesAjax'])->name('ajax.facturas_pendientes');
 

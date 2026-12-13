@@ -97,7 +97,7 @@ class CxpService
             $proveedor = Proveedor::findOrFail((int) $data['id_proveedor']);
 
             $origen = strtoupper(trim((string) ($data['origen'] ?? 'GASTO')));
-            if (!in_array($origen, ['COMPRA', 'GASTO', 'SALDO_INICIAL', 'MANUAL'], true)) {
+            if (!in_array($origen, ['COMPRA', 'GASTO', 'SALDO_INICIAL', 'MANUAL', 'DTE_JSON'], true)) {
                 $origen = 'GASTO';
             }
 
@@ -127,7 +127,7 @@ class CxpService
             $pagadoPrevio = round(max(0.00, $montoOriginal - $saldoPend), 2);
             $estado = $pagadoPrevio > 0.004 ? 'PARCIAL' : 'PENDIENTE';
 
-            $cuenta = CxpCuenta::create([
+            $datosCrear = [
                 'id_empresa'        => $idEmpresa,
                 'id_proveedor'      => $proveedor->id_proveedor,
                 'id_compra'         => !empty($data['id_compra']) ? (int) $data['id_compra'] : null,
@@ -144,7 +144,20 @@ class CxpService
                 'estado'            => $estado,
                 'observaciones'     => !empty($data['observaciones']) ? trim((string) $data['observaciones']) : null,
                 'creado_por'        => $idUsuario,
-            ]);
+            ];
+
+            if (Schema::hasColumn('cxp_cuentas', 'dte_codigo_generacion')) {
+                $datosCrear['dte_codigo_generacion'] = !empty($data['dte_codigo_generacion']) ? strtoupper(trim((string) $data['dte_codigo_generacion'])) : null;
+                $datosCrear['dte_numero_control'] = !empty($data['dte_numero_control']) ? trim((string) $data['dte_numero_control']) : null;
+                $datosCrear['dte_sello_recibido'] = !empty($data['dte_sello_recibido']) ? trim((string) $data['dte_sello_recibido']) : null;
+                $datosCrear['condicion_operacion'] = isset($data['condicion_operacion']) ? (int) $data['condicion_operacion'] : 2;
+                $datosCrear['monto_gravado'] = round((float) ($data['monto_gravado'] ?? 0), 2);
+                $datosCrear['monto_exento'] = round((float) ($data['monto_exento'] ?? 0), 2);
+                $datosCrear['monto_iva'] = round((float) ($data['monto_iva'] ?? 0), 2);
+                $datosCrear['monto_ret_perc'] = round((float) ($data['monto_ret_perc'] ?? 0), 2);
+            }
+
+            $cuenta = CxpCuenta::create($datosCrear);
 
             $nuevoSaldo = $this->obtenerSaldoProveedor((int) $proveedor->id_proveedor, $idEmpresa);
             $tipoMov = match ($origen) {

@@ -115,3 +115,27 @@ CREATE TABLE IF NOT EXISTS `cxp_movimientos` (
     KEY `idx_cxp_mov_cxp` (`id_cxp`),
     KEY `idx_cxp_mov_pago` (`id_pago_cxp`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ----------------------------------------------------------------------------
+-- 5. COLUMNAS DTE FISCALES EN cxp_cuentas (Idempotente para importación JSON MH)
+-- ----------------------------------------------------------------------------
+SET @col_cxp_dte := (
+    SELECT COUNT(*) FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'cxp_cuentas' AND COLUMN_NAME = 'dte_codigo_generacion'
+);
+SET @sql_cxp_dte := IF(@col_cxp_dte = 0,
+    'ALTER TABLE `cxp_cuentas`
+        ADD COLUMN `dte_codigo_generacion` VARCHAR(60) NULL AFTER `numero_documento`,
+        ADD COLUMN `dte_numero_control` VARCHAR(60) NULL AFTER `dte_codigo_generacion`,
+        ADD COLUMN `dte_sello_recibido` VARCHAR(80) NULL AFTER `dte_numero_control`,
+        ADD COLUMN `condicion_operacion` TINYINT(2) NOT NULL DEFAULT 2 COMMENT "1=Contado, 2=Credito, 3=Otro" AFTER `dte_sello_recibido`,
+        ADD COLUMN `monto_gravado` DECIMAL(14,2) NOT NULL DEFAULT 0.00 AFTER `categoria_gasto`,
+        ADD COLUMN `monto_exento` DECIMAL(14,2) NOT NULL DEFAULT 0.00 AFTER `monto_gravado`,
+        ADD COLUMN `monto_iva` DECIMAL(14,2) NOT NULL DEFAULT 0.00 AFTER `monto_exento`,
+        ADD COLUMN `monto_ret_perc` DECIMAL(14,2) NOT NULL DEFAULT 0.00 AFTER `monto_iva`,
+        ADD KEY `idx_cxp_dte_uuid` (`id_empresa`, `dte_codigo_generacion`)',
+    'SELECT 1'
+);
+PREPARE stmt_cxp_dte FROM @sql_cxp_dte;
+EXECUTE stmt_cxp_dte;
+DEALLOCATE PREPARE stmt_cxp_dte;

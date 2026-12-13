@@ -311,6 +311,12 @@
                     </a>
                 </li>
                 <li>
+                    <a href="{{ route('cxp.dte.importar') }}"
+                       style="{{ request()->routeIs('cxp.dte.*') ? 'background: #d97706; color: #fff; font-weight: 700;' : '' }}">
+                        <i class="fa-solid fa-file-code"></i> Importar JSON DTE
+                    </a>
+                </li>
+                <li>
                     <a href="{{ route('cxp.reportes.antiguedad') }}"
                        style="{{ request()->routeIs('cxp.reportes.antiguedad*') ? 'background: #d97706; color: #fff; font-weight: 700;' : '' }}">
                         <i class="fa-solid fa-clock-rotate-left"></i> Antigüedad CxP

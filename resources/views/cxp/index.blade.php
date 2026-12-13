@@ -23,6 +23,9 @@
             <a href="{{ route('cxp.cargos.create') }}" class="btn-primary" style="background: #2563eb; text-decoration: none;">
                 <i class="fa-solid fa-file-circle-plus"></i> Nueva Factura / Gasto
             </a>
+            <a href="{{ route('cxp.dte.importar') }}" class="btn-primary" style="background: #0d9488; text-decoration: none;">
+                <i class="fa-solid fa-file-code"></i> Importar JSON DTE
+            </a>
             <form method="POST" action="{{ route('cxp.sincronizar_compras') }}" style="display: inline;">
                 @csrf
                 <button type="submit" class="btn-primary" style="background: #0284c7; border: none; cursor: pointer;">
