@@ -105,11 +105,11 @@
             <div style="flex: 2.2; min-width: 280px;">
                 <label style="display: block; margin-bottom: 6px;">Cliente a Cobrar *</label>
                 <select name="id_cliente" id="selClienteCobro" required style="width: 100%;">
-                    <option value="">-- Seleccione o escriba el cliente --</option>
+                    <option value="">-- Buscar cliente por nombre --</option>
                     @foreach($clientes as $cli)
                         <option value="{{ $cli->id_cliente }}"
                                 {{ (int)old('id_cliente', $idClientePreseleccionado) === (int)$cli->id_cliente ? 'selected' : '' }}>
-                            {{ $cli->codigo }} — {{ $cli->nombre }} {{ $cli->nit ? ' (NIT: '.$cli->nit.')' : '' }}
+                            {{ $cli->nombre }}
                         </option>
                     @endforeach
                 </select>
@@ -466,7 +466,7 @@ function recalcularTotalRecibo() {
 
 $(document).ready(function() {
     $('#selClienteCobro').select2({
-        placeholder: '-- Buscar cliente por código, nombre o NIT --',
+        placeholder: '-- Buscar cliente por nombre --',
         width: '100%'
     });
 

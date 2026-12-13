@@ -44,10 +44,10 @@
             <div style="min-width: 320px; flex: 1;">
                 <label>Seleccionar Cliente:</label>
                 <select name="id_cliente" id="selClienteEstado" class="search-input" required>
-                    <option value="">-- Busque cliente por código, nombre o NIT --</option>
+                    <option value="">-- Busque cliente por nombre --</option>
                     @foreach($clientes as $c)
                         <option value="{{ $c->id_cliente }}" {{ (int)$idCli === (int)$c->id_cliente ? 'selected' : '' }}>
-                            {{ $c->codigo }} — {{ $c->nombre }} {{ $c->nit ? '(NIT: '.$c->nit.')' : '' }}
+                            {{ $c->nombre }}
                         </option>
                     @endforeach
                 </select>

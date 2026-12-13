@@ -253,7 +253,7 @@
                     <option value="">-- Todos los Clientes --</option>
                     @foreach($clientes as $cli)
                         <option value="{{ $cli->id_cliente }}" {{ (string)request('id_cliente') === (string)$cli->id_cliente ? 'selected' : '' }}>
-                            {{ $cli->codigo }} — {{ $cli->nombre }}
+                            {{ $cli->nombre }}
                         </option>
                     @endforeach
                 </select>

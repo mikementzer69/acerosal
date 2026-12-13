@@ -87,7 +87,7 @@
                                 data-dias="{{ (int)($cli->dias_credito ?? 0) }}"
                                 data-limite="{{ number_format((float)($cli->limite_credito ?? 0), 2, '.', '') }}"
                                 {{ (int)old('id_cliente', $clientePreseleccionado) === (int)$cli->id_cliente ? 'selected' : '' }}>
-                            {{ $cli->codigo }} — {{ $cli->nombre }} (Plazo: {{ (int)$cli->dias_credito }}d | Límite: ${{ number_format((float)$cli->limite_credito, 2) }})
+                            {{ $cli->nombre }}
                         </option>
                     @endforeach
                 </select>
@@ -211,7 +211,7 @@ function recalcularVencimiento() {
 
 $(document).ready(function() {
     $('#selClienteCargo').select2({
-        placeholder: '-- Buscar cliente por código o nombre --',
+        placeholder: '-- Buscar cliente por nombre --',
         width: '100%'
     });
 
