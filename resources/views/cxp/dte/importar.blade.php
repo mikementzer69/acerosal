@@ -33,22 +33,39 @@
     {{-- DOS MODOS DE LECTURA MASIVA --}}
     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(430px, 1fr)); gap: 16px; margin-bottom: 20px;">
 
-        {{-- MODO 1: SUBIR MÚLTIPLES .JSON O UN .ZIP DESDE LA PC --}}
+        {{-- MODO 1: SUBIR CARPETA LOCAL DE LA PC O MÚLTIPLES .JSON / .ZIP SIN LÍMITE DE 20 ARCHIVOS --}}
         <div style="background: #0f172a; color: #f8fafc; border: 1px solid #334155; border-top: 4px solid #0284c7; border-radius: 12px; padding: 18px 20px;">
-            <h4 style="margin: 0 0 10px; color: #38bdf8; font-size: 15.5px; font-weight: 800;">
-                <i class="fa-solid fa-cloud-arrow-up"></i> Opción 1: Subir archivos .JSON o un .ZIP (desde su PC)
+            <h4 style="margin: 0 0 8px; color: #38bdf8; font-size: 15.5px; font-weight: 800;">
+                <i class="fa-solid fa-laptop-file"></i> Opción 1: Cargar Carpeta Local o Archivos .JSON desde su PC
             </h4>
             <p style="margin: 0 0 12px; font-size: 12px; color: #94a3b8;">
-                Puede seleccionar a la vez 10, 50 o 200 archivos `.json` (o comprimir la carpeta en un `.zip` y subirlo).
+                Elija directamente <strong>la carpeta de su computadora</strong> donde guardó los JSON del correo (o seleccione 100+ archivos `.json` sueltos sin necesidad de crear `.zip`). Todo se agrupa automáticamente con <strong>un solo mensaje de confirmación</strong>.
             </p>
 
-            <form method="POST" action="{{ route('cxp.dte.importar.previsualizar') }}" enctype="multipart/form-data">
+            <form id="formSubirDteLocal" method="POST" action="{{ route('cxp.dte.importar.previsualizar') }}" enctype="multipart/form-data">
                 @csrf
                 <input type="hidden" name="modo" value="subir">
 
-                <div style="margin-bottom: 10px;">
-                    <input type="file" name="archivos[]" accept=".json,.zip" multiple required
-                           style="width: 100%; padding: 9px; background: #1e293b; color: #fff; border: 1px solid #475569; border-radius: 6px;">
+                {{-- Input real oculto donde JS deposita el paquete unificado --}}
+                <input type="file" name="archivos[]" id="inPayloadFinal" multiple style="display: none;">
+
+                {{-- Selectores amigables para Carpeta completa de la PC o Archivos sueltos --}}
+                <input type="file" id="inCarpetaPc" webkitdirectory directory multiple style="display: none;" onchange="procesarSeleccionLocal(this.files, 'carpeta')">
+                <input type="file" id="inArchivosPc" accept=".json,.zip" multiple style="display: none;" onchange="procesarSeleccionLocal(this.files, 'archivos')">
+
+                <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px;">
+                    <button type="button" onclick="document.getElementById('inCarpetaPc').click()"
+                            style="flex: 1; min-width: 190px; background: #1e293b; color: #38bdf8; border: 1px dashed #38bdf8; border-radius: 8px; padding: 10px 12px; font-weight: 800; font-size: 12.5px; cursor: pointer;">
+                        <i class="fa-solid fa-folder-plus"></i> Elegir Carpeta de mi PC
+                    </button>
+                    <button type="button" onclick="document.getElementById('inArchivosPc').click()"
+                            style="flex: 1; min-width: 190px; background: #1e293b; color: #e2e8f0; border: 1px dashed #64748b; border-radius: 8px; padding: 10px 12px; font-weight: 700; font-size: 12.5px; cursor: pointer;">
+                        <i class="fa-solid fa-file-circle-plus"></i> Elegir Archivos .JSON / .ZIP
+                    </button>
+                </div>
+
+                <div id="lblResumenSeleccionLocal" style="background: #1e293b; border-radius: 6px; padding: 7px 11px; margin-bottom: 10px; font-size: 12px; color: #94a3b8;">
+                    <i class="fa-solid fa-circle-info"></i> Ningún archivo seleccionado aún.
                 </div>
 
                 <div style="display: grid; grid-template-columns: 1fr 110px; gap: 10px; margin-bottom: 10px;">
@@ -79,8 +96,8 @@
                     </label>
                 </div>
 
-                <button type="submit" class="btn-primary" style="width: 100%; background: #0284c7; padding: 10px; font-weight: 800;">
-                    <i class="fa-solid fa-magnifying-glass"></i> Leer y Previsualizar Archivos Subidos
+                <button type="submit" id="btnSubirLoteLocal" class="btn-primary" style="width: 100%; background: #0284c7; padding: 10px; font-weight: 800;">
+                    <i class="fa-solid fa-magnifying-glass"></i> Leer y Previsualizar Lote Completo
                 </button>
             </form>
         </div>
@@ -278,4 +295,82 @@
         </div>
     @endif
 </div>
+
+<script>
+let archivosJsonSeleccionados = [];
+let archivosZipSeleccionados = [];
+
+function procesarSeleccionLocal(fileList, origen) {
+    archivosJsonSeleccionados = [];
+    archivosZipSeleccionados = [];
+
+    for (const f of Array.from(fileList || [])) {
+        const lower = (f.name || '').toLowerCase();
+        if (lower.endsWith('.json')) {
+            archivosJsonSeleccionados.push(f);
+        } else if (lower.endsWith('.zip')) {
+            archivosZipSeleccionados.push(f);
+        }
+    }
+
+    const lbl = document.getElementById('lblResumenSeleccionLocal');
+    const tot = archivosJsonSeleccionados.length + archivosZipSeleccionados.length;
+    if (tot === 0) {
+        lbl.style.color = '#f87171';
+        lbl.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i> No se detectaron archivos .json ni .zip en la selección.';
+        return;
+    }
+
+    lbl.style.color = '#4ade80';
+    lbl.innerHTML = `<i class="fa-solid fa-circle-check"></i> Listos para analizar: <strong>${archivosJsonSeleccionados.length} archivo(s) .JSON</strong>`
+        + (archivosZipSeleccionados.length > 0 ? ` + <strong>${archivosZipSeleccionados.length} .ZIP</strong>` : '')
+        + ` (${origen === 'carpeta' ? 'desde carpeta local' : 'selección directa'}).`;
+}
+
+document.getElementById('formSubirDteLocal')?.addEventListener('submit', async function(e) {
+    if (this.dataset.empaquetado === '1') {
+        return;
+    }
+    e.preventDefault();
+
+    if (archivosJsonSeleccionados.length === 0 && archivosZipSeleccionados.length === 0) {
+        alert('Primero seleccione una carpeta de su PC o uno o más archivos .JSON / .ZIP.');
+        return;
+    }
+
+    const btn = document.getElementById('btnSubirLoteLocal');
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Empaquetando ' + archivosJsonSeleccionados.length + ' archivo(s) JSON...';
+
+    try {
+        const dt = new DataTransfer();
+
+        if (archivosJsonSeleccionados.length > 0) {
+            const items = [];
+            for (const f of archivosJsonSeleccionados) {
+                const txt = await f.text();
+                items.push({ name: f.name, content: txt });
+            }
+            const payload = JSON.stringify({
+                __acerosal_dte_bundle__: true,
+                files: items
+            });
+            const bundleFile = new File([payload], 'lote_dte_acerosal.json', { type: 'application/json' });
+            dt.items.add(bundleFile);
+        }
+
+        for (const z of archivosZipSeleccionados) {
+            dt.items.add(z);
+        }
+
+        document.getElementById('inPayloadFinal').files = dt.files;
+        this.dataset.empaquetado = '1';
+        this.submit();
+    } catch (err) {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="fa-solid fa-magnifying-glass"></i> Leer y Previsualizar Lote Completo';
+        alert('Error al preparar el lote de archivos: ' + (err.message || err));
+    }
+});
+</script>
 @endsection

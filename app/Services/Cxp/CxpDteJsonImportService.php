@@ -64,8 +64,24 @@ class CxpDteJsonImportService
             $origName = $uf->getClientOriginalName();
 
             if ($ext === 'json') {
-                $safeName = str_pad((string) (++$guardados), 4, '0', STR_PAD_LEFT) . '_' . preg_replace('/[^A-Za-z0-9._\-]/', '_', $origName);
-                $uf->move($dir, $safeName);
+                $rawContent = (string) @file_get_contents($uf->getRealPath());
+                $decodedBundle = json_decode($rawContent, true);
+
+                // Soportar paquete unificado del navegador (permite subir 100, 300+ JSONs en 1 solo envío sin límite max_file_uploads de PHP)
+                if (is_array($decodedBundle) && !empty($decodedBundle['__acerosal_dte_bundle__']) && is_array($decodedBundle['files'] ?? null)) {
+                    foreach ($decodedBundle['files'] as $item) {
+                        $itemName = basename((string) ($item['name'] ?? 'dte.json'));
+                        $itemBody = (string) ($item['content'] ?? '');
+                        if (trim($itemBody) === '') {
+                            continue;
+                        }
+                        $safeName = str_pad((string) (++$guardados), 4, '0', STR_PAD_LEFT) . '_' . preg_replace('/[^A-Za-z0-9._\-]/', '_', $itemName);
+                        file_put_contents($dir . DIRECTORY_SEPARATOR . $safeName, $itemBody);
+                    }
+                } else {
+                    $safeName = str_pad((string) (++$guardados), 4, '0', STR_PAD_LEFT) . '_' . preg_replace('/[^A-Za-z0-9._\-]/', '_', $origName);
+                    $uf->move($dir, $safeName);
+                }
             } elseif ($ext === 'zip' && class_exists(ZipArchive::class)) {
                 $zip = new ZipArchive();
                 if ($zip->open($uf->getRealPath()) === true) {
