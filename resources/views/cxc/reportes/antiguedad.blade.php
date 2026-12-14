@@ -178,8 +178,8 @@
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    @foreach($cli['documentos'] as $doc)
-                                        <tr style="border-bottom: 1px solid #334155;">
+                                    @foreach($cli['documentos'] as $dIdx => $doc)
+                                        <tr style="border-bottom: 1px solid #334155; background-color: {{ $dIdx % 2 === 0 ? '#0f172a' : '#1e293b' }} !important;">
                                             <td style="padding: 6px 9px; font-weight: 700;">
                                                 <a href="{{ route('cxc.cuentas.show', $doc['id_cxc']) }}" style="color: #38bdf8; text-decoration: none;">
                                                     {{ $doc['numero_documento'] }}

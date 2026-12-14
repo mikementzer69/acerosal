@@ -49,14 +49,24 @@
     font-size: 12.5px;
     text-align: left;
 }
+#tablaFacturasCobro tbody tr {
+    background-color: #1e293b !important;
+}
+#tablaFacturasCobro tbody tr:nth-child(even) {
+    background-color: #243447 !important;
+}
+#tablaFacturasCobro tbody tr:hover {
+    background-color: #2d3f59 !important;
+}
 #tablaFacturasCobro tbody td {
     padding: 9px 10px;
-    border-bottom: 1px solid #334155;
-    color: #f1f5f9;
+    border: 1px solid #334155 !important;
+    color: #f8fafc !important;
     font-size: 13px;
 }
-#tablaFacturasCobro tbody tr.fila-seleccionada {
-    background: #1e3a8a55;
+#tablaFacturasCobro tbody tr.fila-seleccionada,
+#tablaFacturasCobro tbody tr.fila-seleccionada:nth-child(even) {
+    background-color: #1e3a8a !important;
 }
 </style>
 
