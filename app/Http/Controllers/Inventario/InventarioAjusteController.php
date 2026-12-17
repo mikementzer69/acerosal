@@ -674,8 +674,18 @@ class InventarioAjusteController extends Controller
 
         $query = DB::table('movimientos_inventario as m')
             ->leftJoin('users as u', 'm.id_usuario', '=', 'u.id')
+            ->leftJoin('piezas as pi', function ($join) {
+                $join->on('m.id_pieza', '=', 'pi.id_pieza')
+                     ->on('m.id_empresa', '=', 'pi.id_empresa');
+            })
             ->where('m.id_empresa', session('idEmpresa'))
-            ->select('m.*', 'u.name as nombre_usuario');
+            ->select(
+                'm.*',
+                'u.name as nombre_usuario',
+                'pi.codigo as pieza_codigo',
+                'pi.cantidad_metros_inicial as pieza_metros_inicial',
+                'pi.cantidad_metros_actual as pieza_metros_actual'
+            );
 
         if ($id_producto) {
             $query->where('m.id_producto', $id_producto);
@@ -690,13 +700,26 @@ class InventarioAjusteController extends Controller
 
         foreach ($movimientos as $m) {
             $cant = $m->cantidad_total_retirada ?? $m->cantidad;
-            $tipo = strtolower($m->tipo);
-            if (str_contains($tipo, 'entrada') || str_contains($tipo, 'inicial') || str_contains($tipo, 'positivo') || str_contains($tipo, 'reingreso')) {
+            $tipo = strtolower($m->tipo ?? '');
+            $origen = strtolower($m->origen ?? '');
+            $esMovEntrada = str_contains($tipo, 'entrada') || str_contains($tipo, 'inicial') || str_contains($origen, 'inicial') || str_contains($tipo, 'positivo') || str_contains($tipo, 'reingreso');
+
+            if ($esMovEntrada) {
                 $totalEntradas += $cant;
                 $saldoAcumulado += $cant;
+                $m->pieza_longitud_mostrar = ($m->saldo_metros !== null && floatval($m->saldo_metros) > 0)
+                    ? floatval($m->saldo_metros)
+                    : floatval($m->pieza_metros_inicial ?? $m->cantidad ?? 0);
             } else {
                 $totalSalidas += $cant;
                 $saldoAcumulado -= $cant;
+                $retiradoPieza = floatval($m->cantidad_total_retirada ?? 0);
+                if ($retiradoPieza <= 0) {
+                    $retiradoPieza = floatval($m->cantidad ?? 0) + floatval($m->tolerancia_aplicada ?? 0);
+                }
+                $m->pieza_longitud_mostrar = ($m->saldo_metros !== null)
+                    ? (floatval($m->saldo_metros) + $retiradoPieza)
+                    : floatval($m->pieza_metros_inicial ?? $m->pieza_metros_actual ?? 0);
             }
             $m->saldo_dinamico_global = $saldoAcumulado;
         }
@@ -788,6 +811,10 @@ class InventarioAjusteController extends Controller
             ->leftJoin('users as u', 'm.id_usuario', '=', 'u.id')
             ->leftJoin('productos as p', 'm.id_producto', '=', 'p.id_producto')
             ->leftJoin('familias as f', 'p.id_familia', '=', 'f.id_familia')
+            ->leftJoin('piezas as pi', function ($join) {
+                $join->on('m.id_pieza', '=', 'pi.id_pieza')
+                     ->on('m.id_empresa', '=', 'pi.id_empresa');
+            })
             ->where('m.id_empresa', session('idEmpresa'))
             ->where('m.eliminado', 0)
             ->where('m.id_producto', $idProducto)
@@ -797,7 +824,10 @@ class InventarioAjusteController extends Controller
                 'f.nombre as familia_nombre',
                 'p.descripcion as producto_nombre',
                 'p.milimetros',
-                'p.pulgadas'
+                'p.pulgadas',
+                'pi.codigo as pieza_codigo',
+                'pi.cantidad_metros_inicial as pieza_metros_inicial',
+                'pi.cantidad_metros_actual as pieza_metros_actual'
             )
             ->orderBy('m.fecha', 'asc')
             ->orderBy('m.id_movimiento', 'asc');
@@ -818,9 +848,19 @@ class InventarioAjusteController extends Controller
             if ($esEntrada($m)) {
                 $saldoAcumulado += $cant;
                 $totalEntradas += $cant;
+                $m->pieza_longitud_mostrar = ($m->saldo_metros !== null && floatval($m->saldo_metros) > 0)
+                    ? floatval($m->saldo_metros)
+                    : floatval($m->pieza_metros_inicial ?? $m->cantidad ?? 0);
             } else {
                 $saldoAcumulado -= $cant;
                 $totalSalidas += $cant;
+                $retiradoPieza = floatval($m->cantidad_total_retirada ?? 0);
+                if ($retiradoPieza <= 0) {
+                    $retiradoPieza = floatval($m->cantidad ?? 0) + floatval($m->tolerancia_aplicada ?? 0);
+                }
+                $m->pieza_longitud_mostrar = ($m->saldo_metros !== null)
+                    ? (floatval($m->saldo_metros) + $retiradoPieza)
+                    : floatval($m->pieza_metros_inicial ?? $m->pieza_metros_actual ?? 0);
             }
             $m->saldo_dinamico_global = $saldoAcumulado;
         }

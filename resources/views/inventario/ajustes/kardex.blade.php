@@ -158,6 +158,7 @@
             <tr class="text-uppercase small" style="letter-spacing: 1px;">
                 <th class="py-3">Fecha / Hora</th>
                 <th class="py-3">Descripcion</th>
+                <th class="py-3 text-center">Pieza</th>
                 <th class="py-3">Tipo / Origen</th>
                 <th class="py-3 text-end">Metros (Neto)</th>
                 <th class="py-3 text-end text-warning">Tolerancia (mts)</th>
@@ -170,7 +171,7 @@
     <tbody>
         @if(request('fecha_inicio') && $movimientos->onFirstPage())
         <tr>
-            <td colspan="7" class="text-end fw-bold text-uppercase small">
+            <td colspan="8" class="text-end fw-bold text-uppercase small">
                 Saldo inicial al {{ date('d/m/Y', strtotime(request('fecha_inicio'))) }}
             </td>
             <td class="text-end" style="color: #fbbf24; font-weight: bold;">{{ number_format($saldoInicial, 4) }} mts</td>
@@ -198,6 +199,14 @@
                 </span>
             @endif
         </td>
+
+            <td class="text-center small fw-semibold" style="white-space: nowrap;">
+                @if(!empty($m->pieza_codigo))
+                    {{ $m->pieza_codigo }} - {{ number_format($m->pieza_longitud_mostrar ?? 0, 4) }} m
+                @else
+                    -
+                @endif
+            </td>
 
             <td>
                 <span class="badge {{ str_contains(strtolower($m->tipo), 'entrada') ? 'bg-success' : 'bg-danger' }} py-1 px-2 mb-1" style="font-size: 9px;">
@@ -247,7 +256,7 @@
             </tr>
         @empty
             <tr>
-                <td colspan="9" class="text-center py-4 text-muted">No hay movimientos para este producto en el periodo seleccionado.</td>
+                <td colspan="10" class="text-center py-4 text-muted">No hay movimientos para este producto en el periodo seleccionado.</td>
             </tr>
         @endforelse
     </tbody>
@@ -256,7 +265,7 @@
 
 <tfoot style="border-top: 3px solid #3b82f6; background-color: rgba(15, 23, 42, 0.8);">
     <tr class="fw-bold text-white">
-        <td colspan="5" class="text-end py-3 text-uppercase small">Resumen del Periodo (Mts):</td>
+        <td colspan="7" class="text-end py-3 text-uppercase small">Resumen del Periodo (Mts):</td>
         <td class="text-end py-2">
             <div class="text-success small">
                 <i class="fas fa-arrow-up"></i> +{{ number_format($totalEntradas, 4) }}
@@ -268,6 +277,7 @@
         <td class="text-end py-3" style="background-color: rgba(251, 191, 36, 0.1);">
             <span class="text-warning h5 mb-0">{{ number_format($saldoFinal, 4) }} mts</span>
         </td>
+        <td></td>
     </tr>
 </tfoot>
 </table>

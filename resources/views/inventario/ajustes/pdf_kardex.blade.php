@@ -25,14 +25,15 @@
         td { padding: 6px 3px; border: 1px solid #f1f5f9; vertical-align: middle; border: 1px solid #cbd5e1; }
 
         /* Anchos de columnas para que quepa todo */
-        .col-fecha { width: 12%; }
-        .col-tipo { width: 12%; }
-        .col-cant { width: 9%; text-align: right; }
-        .col-merma { width: 9%; text-align: right; color: #b45309; }
-        .col-peso { width: 9%; text-align: right; color: #2563eb; font-weight: bold; }
-        .col-total { width: 10%; text-align: right; background-color: #f8fafc; font-weight: bold; }
-        .col-saldo { width: 11%; text-align: right; font-weight: bold; background-color: #fffbeb; }
-        .col-comentario { width: 28%; color: #64748b; font-size: 7px; }
+        .col-fecha { width: 10%; }
+        .col-pieza { width: 16%; text-align: center; font-weight: bold; }
+        .col-tipo { width: 10%; }
+        .col-cant { width: 8%; text-align: right; }
+        .col-merma { width: 8%; text-align: right; color: #b45309; }
+        .col-peso { width: 8%; text-align: right; color: #2563eb; font-weight: bold; }
+        .col-total { width: 9%; text-align: right; background-color: #f8fafc; font-weight: bold; }
+        .col-saldo { width: 10%; text-align: right; font-weight: bold; background-color: #fffbeb; }
+        .col-comentario { width: 21%; color: #64748b; font-size: 7px; }
 
         .text-end { text-align: right; }
         .entrada { color: #16a34a; font-weight: bold; }
@@ -56,6 +57,7 @@
         <thead>
             <tr>
                 <th class="col-fecha">Fecha</th>
+                <th class="col-pieza">Pieza</th>
                 <th class="col-tipo">Movimiento</th>
                 <th class="col-cant">Mts (Neto)</th>
                 <th class="col-merma">Merma (Mts)</th>
@@ -69,7 +71,7 @@
             @if(isset($saldoInicial))
             <tr style="background-color: #f0f7ff; font-weight: bold;">
                 <td style="text-align: center;">{{ $fechaInicio ? date('d/m/Y', strtotime($fechaInicio)) : '---' }}</td>
-                <td colspan="5" style="text-align: right;">SALDO APERTURA:</td>
+                <td colspan="6" style="text-align: right;">SALDO APERTURA:</td>
                 <td class="col-saldo">{{ number_format($saldoInicial, 4) }}</td>
                 <td class="col-comentario">Inventario inicial</td>
             </tr>
@@ -78,6 +80,13 @@
             @foreach($movimientos as $m)
             <tr>
                 <td style="text-align: center;">{{ date('d/m/Y H:i', strtotime($m->fecha)) }}</td>
+                <td class="col-pieza">
+                    @if(!empty($m->pieza_codigo))
+                        {{ $m->pieza_codigo }} - {{ number_format($m->pieza_longitud_mostrar ?? 0, 4) }} m
+                    @else
+                        -
+                    @endif
+                </td>
                 <td style="text-align: center;">
                     <span class="{{ str_contains(strtolower($m->tipo), 'entrada') ? 'entrada' : 'salida' }}">
                         {{ strtoupper(str_replace('_', ' ', $m->tipo)) }}
@@ -99,7 +108,7 @@
         </tbody>
         <tfoot>
             <tr style="background-color: #f1f5f9; border-top: 2px solid #2563eb;">
-                <td colspan="5" style="text-align: right; font-weight: bold; padding: 8px;">RESUMEN DEL PERIODO:</td>
+                <td colspan="6" style="text-align: right; font-weight: bold; padding: 8px;">RESUMEN DEL PERIODO:</td>
                 <td class="text-end" style="padding: 8px;">
                     <span style="color: #16a34a;">+ {{ number_format($totalEntradas, 4) }}</span><br>
                     <span style="color: #dc2626;">- {{ number_format($totalSalidas, 4) }}</span>
