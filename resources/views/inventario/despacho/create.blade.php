@@ -1030,9 +1030,10 @@ function enviarFormulario(tipo) {
 }
 
 function verificarCreditoClienteDespacho(idCliente) {
+    const esSuperAdmin = @json(auth()->check() && (int)auth()->user()->id_rol === 4);
     const box = document.getElementById('alertaCreditoDespacho');
     if (!box) return;
-    if (!idCliente) {
+    if (!esSuperAdmin || !idCliente) {
         box.style.display = 'none';
         box.innerHTML = '';
         return;

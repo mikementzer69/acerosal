@@ -537,12 +537,12 @@ Route::resource('clientes', ClienteController::class);
 // =========================================================================
 // MÓDULO DE CUENTAS POR COBRAR (CxC) — Exclusivo Contador y Administración
 // =========================================================================
-// Endpoint AJAX del semáforo de crédito (permitido a usuarios autenticados en Orden de Despacho)
-Route::middleware('auth.custom')
+// Endpoint AJAX del semáforo de crédito (restringido temporalmente a Superusuario id_rol = 4)
+Route::middleware(['auth.custom', 'superadmin'])
     ->get('/cxc/ajax/credito-cliente/{id_cliente}', [CxcController::class, 'estadoCreditoAjax'])
     ->name('cxc.ajax.credito_cliente');
 
-Route::middleware(['auth.custom', 'acceso.cxc'])->prefix('cxc')->name('cxc.')->group(function () {
+Route::middleware(['auth.custom', 'superadmin'])->prefix('cxc')->name('cxc.')->group(function () {
     // Cartera principal y sincronizador DTE
     Route::get('/', [CxcController::class, 'index'])->name('index');
     Route::post('/sincronizar-dte', [CxcController::class, 'sincronizarDte'])->name('sincronizar_dte');
@@ -595,7 +595,7 @@ Route::middleware(['auth.custom', 'acceso.cxc'])->prefix('cxc')->name('cxc.')->g
 | MÓDULO DE BANCOS Y TESORERÍA (Contador y Administración)
 |--------------------------------------------------------------------------
 */
-Route::middleware(['auth', 'acceso.cxc'])->prefix('bancos')->name('bancos.')->group(function () {
+Route::middleware(['auth', 'superadmin'])->prefix('bancos')->name('bancos.')->group(function () {
     Route::get('/', [BancoController::class, 'index'])->name('index');
     Route::post('/cuentas', [BancoController::class, 'storeCuenta'])->name('cuentas.store');
     Route::put('/cuentas/{id}', [BancoController::class, 'updateCuenta'])->name('cuentas.update');
@@ -635,7 +635,7 @@ Route::middleware(['auth', 'acceso.cxc'])->prefix('bancos')->name('bancos.')->gr
 | MÓDULO DE CUENTAS POR PAGAR (CxP — Proveedores y Gastos)
 |--------------------------------------------------------------------------
 */
-Route::middleware(['auth', 'acceso.cxc'])->prefix('cxp')->name('cxp.')->group(function () {
+Route::middleware(['auth', 'superadmin'])->prefix('cxp')->name('cxp.')->group(function () {
     Route::get('/', [CxpController::class, 'index'])->name('index');
     Route::post('/sincronizar-compras', [CxpController::class, 'sincronizarCompras'])->name('sincronizar_compras');
     Route::get('/cargos/nuevo', [CxpController::class, 'createCargo'])->name('cargos.create');

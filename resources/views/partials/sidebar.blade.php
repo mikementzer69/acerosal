@@ -17,6 +17,7 @@
         $esVendedor = $usuarioActual ? $usuarioActual->esPerfilVendedor() : false;
         $esContador = $usuarioActual ? $usuarioActual->esContador() : false;
         $puedeVerCxc = $usuarioActual ? $usuarioActual->puedeAccederCxc() : false;
+        $esSuperAdmin = $usuarioActual && (int)$usuarioActual->id_rol === 4;
         $esBodeguero = ($idRol == 2);
     @endphp
 
@@ -159,8 +160,8 @@
         </li>
         @endif
 
-        <!-- CUENTAS POR COBRAR (Exclusivo Contador y Administración) -->
-        @if($puedeVerCxc)
+        <!-- CUENTAS POR COBRAR, BANCOS Y CUENTAS POR PAGAR (Temporalmente exclusivo Superusuario id_rol = 4) -->
+        @if($esSuperAdmin)
         @php
             $enCxc = request()->is('cxc*');
         @endphp

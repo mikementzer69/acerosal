@@ -121,8 +121,8 @@
                         </td>
 
                         <td class="erp-actions-cell" style="white-space: nowrap;">
-                            {{-- ESTADO DE CUENTA CXC (Solo Contador y Administración) --}}
-                            @if(auth()->check() && auth()->user()->puedeAccederCxc())
+                            {{-- ESTADO DE CUENTA CXC (Temporalmente exclusivo Superusuario id_rol = 4) --}}
+                            @if(auth()->check() && (int)auth()->user()->id_rol === 4)
                             <a href="{{ route('cxc.reportes.estado_cuenta', $cliente->id_cliente) }}"
                                class="btn-table"
                                style="background: #0284c7; color: #fff;"
