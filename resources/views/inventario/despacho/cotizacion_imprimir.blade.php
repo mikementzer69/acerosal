@@ -592,7 +592,6 @@
             <thead>
                 <tr>
                     <th style="width: 35px;" class="text-center">#</th>
-                    <th style="width: 110px;" class="text-start">Calidad</th>
                     <th class="text-start">Descripción / Dimensiones</th>
                     <th style="width: 120px;" class="text-center">Cant. / Cortes</th>
                     <th style="width: 75px;" class="text-end">Metros</th>
@@ -681,9 +680,6 @@
                     @endphp
                     <tr>
                         <td class="text-center">{{ $loop->iteration }}</td>
-                        <td>
-                            <strong>{{ $d->familia->nombre ?? 'N/A' }}</strong>
-                        </td>
                         <td>
                             @if(!empty(trim($d->medida_solicitada ?? '')))
                                 <div class="prod-title">{{ trim($d->medida_solicitada) }}</div>
