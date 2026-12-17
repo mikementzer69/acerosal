@@ -701,23 +701,32 @@ document.getElementById('agregarDetalle').addEventListener('click', function () 
         return;
     }
 
+    const round4 = v => Math.round((parseFloat(v) || 0) * 10000) / 10000;
+    const factorProducto = parseFloat(productoSel.options[productoSel.selectedIndex].getAttribute('data-factor')) || 0;
+    const tolMtsProducto = round4(productoSel.options[productoSel.selectedIndex].getAttribute('data-tolerancia'));
+    const codigoFamilia = familiaSel.options[familiaSel.selectedIndex].getAttribute('data-codigo') || familiaSel.value;
+    const codigoProducto = productoSel.options[productoSel.selectedIndex].getAttribute('data-codigo') || productoSel.value;
+
     let piezasToAdd = [];
-    let cantidadMetros = parseFloat(cantidadInp.value);
+    let cantidadMetros = round4(cantidadInp.value);
     let modoCortes = cantidadCortes > 0;
     let isAutoMode = (piezaSel.selectedIndex === 0 || !piezaSel.value);
     
-    // 1. Preparar lista de piezas disponibles (restando los metros que ya están en la tabla)
+    // 1. Preparar lista de piezas disponibles (restando metros netos + merma que ya están en la tabla)
     let availablePieces = [];
     
     if (isAutoMode) {
         // Modo Auto: usar todas las piezas del lote
         for (let i = 1; i < piezaSel.options.length; i++) {
             let opt = piezaSel.options[i];
-            let usedMetros = detalles.filter(d => d.id_pieza == opt.value)
-                                     .reduce((sum, d) => sum + d.cantidad_metros, 0);
-            let available = (parseFloat(opt.getAttribute('data-metros')) || 0) - usedMetros;
+            let usedMetros = round4(
+                detalles
+                    .filter(d => d.id_pieza == opt.value)
+                    .reduce((sum, d) => sum + (parseFloat(d.cantidad_metros) || 0) + (parseFloat(d.merma_mts) || 0), 0)
+            );
+            let available = round4((parseFloat(opt.getAttribute('data-metros')) || 0) - usedMetros);
             
-            if (available > 0.0001) {
+            if (available > 0) {
                 availablePieces.push({
                     id: opt.value,
                     label: opt.text.split(' — ')[0],
@@ -728,11 +737,14 @@ document.getElementById('agregarDetalle').addEventListener('click', function () 
     } else {
         // Modo Manual: solo usar la pieza específica que seleccionó el usuario
         let opt = piezaSel.options[piezaSel.selectedIndex];
-        let usedMetros = detalles.filter(d => d.id_pieza == opt.value)
-                                 .reduce((sum, d) => sum + d.cantidad_metros, 0);
-        let available = (parseFloat(opt.getAttribute('data-metros')) || 0) - usedMetros;
+        let usedMetros = round4(
+            detalles
+                .filter(d => d.id_pieza == opt.value)
+                .reduce((sum, d) => sum + (parseFloat(d.cantidad_metros) || 0) + (parseFloat(d.merma_mts) || 0), 0)
+        );
+        let available = round4((parseFloat(opt.getAttribute('data-metros')) || 0) - usedMetros);
         
-        if (available > 0.0001) {
+        if (available > 0) {
             availablePieces.push({
                 id: opt.value,
                 label: opt.text.split(' — ')[0],
@@ -756,10 +768,11 @@ document.getElementById('agregarDetalle').addEventListener('click', function () 
         
         for (let p of availablePieces) {
             // Mientras esta pieza tenga suficiente para al menos 1 corte más
-            // Usamos un pequeño margen para los errores de punto flotante
-            while (cortesFaltantes > 0 && p.available >= (cantidadMetros - 0.0001)) {
+            // (si el último corte cabe exacto en el sobrante, entra con merma 0 o parcial)
+            while (cortesFaltantes > 0 && round4(p.available) >= cantidadMetros) {
                 piezasToAdd.push({ id: p.id, label: p.label, dispatch: cantidadMetros });
-                p.available -= cantidadMetros;
+                let consumoReal = Math.min(round4(p.available), round4(cantidadMetros + tolMtsProducto));
+                p.available = round4(p.available - consumoReal);
                 cortesFaltantes--;
             }
             if (cortesFaltantes === 0) break;
@@ -774,12 +787,13 @@ document.getElementById('agregarDetalle').addEventListener('click', function () 
         let metrosFaltantes = cantidadMetros;
         
         for (let p of availablePieces) {
-            if (metrosFaltantes <= 0.0001) break;
+            if (metrosFaltantes <= 0) break;
             
-            let dispatchMetros = Math.min(metrosFaltantes, p.available);
+            let dispatchMetros = round4(Math.min(metrosFaltantes, p.available));
             piezasToAdd.push({ id: p.id, label: p.label, dispatch: dispatchMetros });
-            p.available -= dispatchMetros;
-            metrosFaltantes -= dispatchMetros;
+            let consumoReal = Math.min(round4(p.available), round4(dispatchMetros + tolMtsProducto));
+            p.available = round4(p.available - consumoReal);
+            metrosFaltantes = round4(metrosFaltantes - dispatchMetros);
         }
         
         if (metrosFaltantes > 0.01) {
@@ -790,26 +804,25 @@ document.getElementById('agregarDetalle').addEventListener('click', function () 
     }
 
     // Agregar todas las piezas recolectadas al detalle recalculando peso y mermas por cada porción
-    const factorProducto = parseFloat(productoSel.options[productoSel.selectedIndex].getAttribute('data-factor')) || 0;
-    const tolMtsProducto = parseFloat(productoSel.options[productoSel.selectedIndex].getAttribute('data-tolerancia')) || 0;
-    const codigoFamilia = familiaSel.options[familiaSel.selectedIndex].getAttribute('data-codigo') || familiaSel.value;
-    const codigoProducto = productoSel.options[productoSel.selectedIndex].getAttribute('data-codigo') || productoSel.value;
-
     piezasToAdd.forEach(piezaObj => {
-        let dMetros = piezaObj.dispatch;
+        let dMetros = round4(piezaObj.dispatch);
         let dTolMts = tolMtsProducto;
         
-        // Obtener lo disponible de la pieza restando lo que ya estaba en la tabla
+        // Obtener lo disponible de la pieza restando lo que ya estaba en la tabla (metros + merma)
         let optOriginal = Array.from(piezaSel.options).find(o => o.value == piezaObj.id);
-        let disponibleOriginal = optOriginal ? parseFloat(optOriginal.getAttribute('data-metros')) || 0 : 0;
-        let usedMetros = detalles.filter(d => d.id_pieza == piezaObj.id).reduce((sum, d) => sum + d.cantidad_metros, 0);
-        let disponibleActual = disponibleOriginal - usedMetros;
+        let disponibleOriginal = optOriginal ? round4(optOriginal.getAttribute('data-metros')) : 0;
+        let usedMetros = round4(
+            detalles
+                .filter(d => d.id_pieza == piezaObj.id)
+                .reduce((sum, d) => sum + (parseFloat(d.cantidad_metros) || 0) + (parseFloat(d.merma_mts) || 0), 0)
+        );
+        let disponibleActual = round4(disponibleOriginal - usedMetros);
         
         // Lógica idéntica a la del controlador para anular/reducir la tolerancia si es completo
-        let cantidadTotalSalida = dMetros + dTolMts;
+        let cantidadTotalSalida = round4(dMetros + dTolMts);
         if (cantidadTotalSalida > disponibleActual) {
             cantidadTotalSalida = disponibleActual;
-            dTolMts = cantidadTotalSalida - dMetros;
+            dTolMts = round4(cantidadTotalSalida - dMetros);
             if (dTolMts < 0) dTolMts = 0;
         }
 

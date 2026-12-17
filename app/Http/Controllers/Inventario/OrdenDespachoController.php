@@ -190,9 +190,20 @@ class OrdenDespachoController extends Controller
                     : floatval($d['cantidad_libras'] ?? 0);
 
                 $cantidadTotalSalida = $cantidadSolicitada + $tolerancia;
-                if ($tipoGuardado !== 'cotizacion' && $cantidadTotalSalida > $disponibleMetros) {
-                    $cantidadTotalSalida = $disponibleMetros;
-                    $tolerancia = max(0, $cantidadTotalSalida - $cantidadSolicitada);
+                if ($tipoGuardado !== 'cotizacion') {
+                    if (round($disponibleMetros, 4) < round($cantidadSolicitada, 4)) {
+                        $codigoPieza = $pieza->codigo ?? $pieza->codigo_pieza ?? "ID {$d['id_pieza']}";
+                        throw new \Exception(
+                            "Metros insuficientes en la pieza {$codigoPieza}: se solicitan " .
+                            number_format($cantidadSolicitada, 4) . " m, pero solo quedan " .
+                            number_format($disponibleMetros, 4) . " m disponibles."
+                        );
+                    }
+
+                    if ($cantidadTotalSalida > $disponibleMetros) {
+                        $cantidadTotalSalida = $disponibleMetros;
+                        $tolerancia = max(0, round($cantidadTotalSalida - $cantidadSolicitada, 4));
+                    }
                 }
 
                 $mermaLibras = $pesoPorMetro > 0
@@ -245,7 +256,7 @@ class OrdenDespachoController extends Controller
 
                 // --- SI ES DESPACHO INMEDIATO: DESCONTAR INVENTARIO Y REGISTRAR KARDEX ---
                 if ($tipoGuardado !== 'cotizacion') {
-                    $nuevoSaldoMetros = $disponibleMetros - $cantidadTotalSalida;
+                    $nuevoSaldoMetros = round($disponibleMetros - $cantidadTotalSalida, 4);
                     $nuevoSaldoLibras = $disponibleLibras - $pesoRealDescontado;
 
                     if($nuevoSaldoMetros < 0) $nuevoSaldoMetros = 0;
@@ -647,17 +658,37 @@ public function productosPorFamilia($id_familia)
 
                 $cantidadTotalSalida = $cantidadSolicitada + $tolerancia;
 
-                // VALIDACIÓN CRÍTICA DE STOCK
-                if ($cantidadTotalSalida > $disponibleMetros) {
+                // VALIDACIÓN CRÍTICA DE STOCK (respetando pieza entera o último corte exacto en el sobrante)
+                if (round($disponibleMetros, 4) < round($cantidadSolicitada, 4)) {
                     $codigoPieza = $pieza->codigo ?? "ID {$d->id_pieza}";
-                    throw new \Exception("Stock insuficiente en la pieza {$codigoPieza}: Tiene " . number_format($disponibleMetros, 4) . " m disponibles, pero se requieren " . number_format($cantidadTotalSalida, 4) . " m (incluyendo corte/merma). Por favor reasigne la pieza.");
+                    throw new \Exception("Stock insuficiente en la pieza {$codigoPieza}: Tiene " . number_format($disponibleMetros, 4) . " m disponibles, pero se solicitan " . number_format($cantidadSolicitada, 4) . " m. Por favor reasigne la pieza.");
+                }
+
+                $mermaAjustada = false;
+                if ($cantidadTotalSalida > $disponibleMetros) {
+                    $cantidadTotalSalida = $disponibleMetros;
+                    $tolerancia = max(0, round($cantidadTotalSalida - $cantidadSolicitada, 4));
+                    $mermaAjustada = true;
                 }
 
                 $pesoNetoLibras     = floatval($d->cantidad_libras ?? ($cantidadSolicitada * $pesoPorMetro));
-                $mermaLibras        = floatval($d->merma_libras ?? ($tolerancia * $pesoPorMetro));
+                $mermaLibras        = $mermaAjustada
+                    ? ($pesoPorMetro > 0 ? ($tolerancia * $pesoPorMetro) : 0)
+                    : floatval($d->merma_libras ?? ($tolerancia * $pesoPorMetro));
                 $pesoRealDescontado = $pesoNetoLibras + $mermaLibras;
 
-                $nuevoSaldoMetros = $disponibleMetros - $cantidadTotalSalida;
+                if ($mermaAjustada) {
+                    DB::table('ordenes_despacho_detalle')
+                        ->where('id_detalle', $d->id_detalle)
+                        ->where('id_empresa', session('idEmpresa'))
+                        ->update([
+                            'merma_metros' => $tolerancia,
+                            'merma_libras' => $mermaLibras,
+                            'updated_at'   => now()
+                        ]);
+                }
+
+                $nuevoSaldoMetros = round($disponibleMetros - $cantidadTotalSalida, 4);
                 $nuevoSaldoLibras = $disponibleLibras - $pesoRealDescontado;
 
                 if ($nuevoSaldoMetros < 0) $nuevoSaldoMetros = 0;
@@ -685,7 +716,7 @@ public function productosPorFamilia($id_familia)
                     'cantidad_solicitada'     => $cantidadSolicitada,
                     'peso_neto_libras'        => $pesoNetoLibras,
                     'tolerancia_aplicada'     => $tolerancia,
-                    'merma_libras_grabada'    => $d->merma_libras ?? 0,
+                    'merma_libras_grabada'    => $mermaLibras,
                     'cantidad_total_retirada' => $cantidadTotalSalida,
                     'peso'                    => $pesoRealDescontado,
                     'precio_venta_sin_iva'    => $d->precio_venta_sin_iva,
