@@ -713,6 +713,9 @@ Route::get('/piezas/por-lote/{id}', [OrdenDespachoController::class, 'piezasPorL
     Route::post('/guardar', [InventarioAjusteController::class, 'store'])
         ->name('inventario.ajuste.store');
 
+    Route::post('/lotes/eliminar', [InventarioAjusteController::class, 'eliminarLote'])
+        ->name('inventario.ajuste.eliminar_lote');
+
     // EL KARDEX PARA EL DEMO
     Route::get('/kardex', [InventarioAjusteController::class, 'indexKardex'])
         ->name('inventario.ajuste.kardex');

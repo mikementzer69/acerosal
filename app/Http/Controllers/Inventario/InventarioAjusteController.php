@@ -3,9 +3,12 @@
 namespace App\Http\Controllers\Inventario;
 
 use App\Http\Controllers\Controller;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Barryvdh\DomPDF\Facade\Pdf;
 
 use function Symfony\Component\String\s;
@@ -644,6 +647,311 @@ class InventarioAjusteController extends Controller
         } catch (\Exception $e) {
             DB::rollBack();
             return response()->json(['status' => 'error', 'message' => $e->getMessage()]);
+        }
+    }
+
+    /**
+     * Garantiza que la tabla bitacora_lotes_eliminados exista (seguro para despliegues sin SSH migrate).
+     */
+    public static function asegurarTablaBitacoraLotesEliminados(): void
+    {
+        if (!Schema::hasTable('bitacora_lotes_eliminados')) {
+            Schema::create('bitacora_lotes_eliminados', function (Blueprint $table) {
+                $table->bigIncrements('id_bitacora');
+                $table->integer('id_empresa')->index();
+                $table->integer('id_producto')->index();
+                $table->string('codigo_producto', 100)->nullable();
+                $table->string('descripcion_producto', 255)->nullable();
+                $table->integer('id_lote')->index();
+                $table->string('codigo_lote', 100);
+                $table->date('fecha_ingreso_lote')->nullable();
+                $table->integer('total_piezas_eliminadas')->default(0);
+                $table->decimal('metros_eliminados', 12, 4)->default(0);
+                $table->decimal('libras_eliminadas', 12, 4)->default(0);
+                $table->longText('detalle_piezas')->nullable();
+                $table->string('motivo', 500);
+                $table->integer('id_usuario')->nullable()->index();
+                $table->string('nombre_usuario', 150)->nullable();
+                $table->string('ip_origen', 45)->nullable();
+                $table->dateTime('fecha_eliminacion');
+                $table->timestamps();
+            });
+        }
+    }
+
+    /**
+     * Elimina lógicamente un lote completo de Carga Inicial / Ajuste (solo Roles 1 y 4),
+     * validando que no provenga de una Compra formal y que ninguna pieza tenga movimientos
+     * de salida, recortes o cotizaciones/órdenes activas. Registra Kardex y Bitácora.
+     */
+    public function eliminarLote(Request $request)
+    {
+        if (!Auth::check() || !in_array((int) Auth::user()->id_rol, [1, 4], true)) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => '🚫 Acceso denegado: Solo Administrador o Superusuario pueden eliminar lotes.'
+            ], 403);
+        }
+
+        $idLote = (int) $request->input('id_lote');
+        $motivo = trim((string) $request->input('motivo', ''));
+
+        if ($idLote <= 0) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'No se especificó un lote válido para eliminar.'
+            ], 422);
+        }
+
+        if (mb_strlen($motivo, 'UTF-8') < 5) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'Debe ingresar el motivo de eliminación (mínimo 5 caracteres) para guardar en la bitácora.'
+            ], 422);
+        }
+
+        if (mb_strlen($motivo, 'UTF-8') > 500) {
+            $motivo = mb_substr($motivo, 0, 500, 'UTF-8');
+        }
+
+        // Asegurar tabla de bitácora ANTES de abrir la transacción (DDL hace commit implícito en MySQL)
+        self::asegurarTablaBitacoraLotesEliminados();
+
+        DB::beginTransaction();
+        try {
+            $idEmpresa = session('idEmpresa');
+            if (!$idEmpresa) {
+                throw new \Exception('Sesión de empresa no válida. Recargue la página e intente de nuevo.');
+            }
+
+            $lote = DB::table('lotes')
+                ->where('id_lote', $idLote)
+                ->where('id_empresa', $idEmpresa)
+                ->lockForUpdate()
+                ->first();
+
+            if (!$lote || (int) ($lote->eliminado ?? 0) === 1) {
+                throw new \Exception('El lote seleccionado no existe o ya fue eliminado anteriormente.');
+            }
+
+            // 1. Bloquear si el lote pertenece a una Compra formal
+            if (!empty($lote->id_compra) && (int) $lote->id_compra > 0) {
+                throw new \Exception(
+                    "No se puede eliminar el lote {$lote->codigo} porque proviene de una Compra formal registrada (Compra #{$lote->id_compra}). Solo se permite eliminar lotes de Carga Inicial o Ajuste."
+                );
+            }
+
+            $piezas = DB::table('piezas')
+                ->where('id_lote', $lote->id_lote)
+                ->where('id_empresa', $idEmpresa)
+                ->orderBy('id_pieza', 'asc')
+                ->lockForUpdate()
+                ->get();
+
+            $idsPiezas = $piezas->pluck('id_pieza')->all();
+
+            // 2. Bloquear si alguna pieza está en una Orden de Despacho o Cotización activa
+            if (!empty($idsPiezas)) {
+                $ordenVinculada = DB::table('ordenes_despacho_detalle as d')
+                    ->join('ordenes_despacho as o', 'o.id_orden_despacho', '=', 'd.id_orden_despacho')
+                    ->whereIn('d.id_pieza', $idsPiezas)
+                    ->where('d.id_empresa', $idEmpresa)
+                    ->where('o.estado', '!=', 'ANULADA')
+                    ->select('o.numero_orden', 'o.estado')
+                    ->first();
+
+                if ($ordenVinculada) {
+                    $tipoDoc = strtoupper(trim($ordenVinculada->estado ?? '')) === 'COTIZACION'
+                        ? 'la Cotización'
+                        : 'la Orden de Despacho';
+                    throw new \Exception(
+                        "No se puede eliminar el lote {$lote->codigo} porque tiene piezas vinculadas a {$tipoDoc} #{$ordenVinculada->numero_orden}."
+                    );
+                }
+
+                // 3. Bloquear si alguna pieza ya tuvo cualquier movimiento de salida en el Kardex
+                $movSalida = DB::table('movimientos_inventario as m')
+                    ->leftJoin('piezas as pi', function ($join) {
+                        $join->on('m.id_pieza', '=', 'pi.id_pieza')
+                             ->on('m.id_empresa', '=', 'pi.id_empresa');
+                    })
+                    ->whereIn('m.id_pieza', $idsPiezas)
+                    ->where('m.id_empresa', $idEmpresa)
+                    ->where('m.eliminado', 0)
+                    ->where(function ($q) {
+                        $q->whereRaw("LOWER(m.tipo) LIKE '%salida%'")
+                          ->orWhereRaw("LOWER(m.tipo) LIKE '%negativo%'")
+                          ->orWhereNotNull('m.no_orden');
+                    })
+                    ->orderBy('m.id_movimiento', 'asc')
+                    ->select('m.*', 'pi.codigo as pieza_codigo')
+                    ->first();
+
+                if ($movSalida) {
+                    $codPz = $movSalida->pieza_codigo ?? "ID {$movSalida->id_pieza}";
+                    $refOrden = !empty($movSalida->no_orden) ? " (Orden #{$movSalida->no_orden})" : '';
+                    throw new \Exception(
+                        "No se puede eliminar el lote {$lote->codigo} porque la pieza {$codPz} ya registra movimientos de salida{$refOrden}."
+                    );
+                }
+            }
+
+            // 4. Bloquear si alguna pieza ya fue recortada, reajustada o eliminada individualmente
+            foreach ($piezas as $pz) {
+                if ((int) ($pz->eliminado ?? 0) === 1) {
+                    throw new \Exception(
+                        "No se puede eliminar el lote {$lote->codigo} porque la pieza {$pz->codigo} ya fue dada de baja o modificada individualmente."
+                    );
+                }
+                $mtsIni = round((float) ($pz->cantidad_metros_inicial ?? 0), 4);
+                $mtsAct = round((float) ($pz->cantidad_metros_actual ?? 0), 4);
+                if (abs($mtsAct - $mtsIni) > 0.0001) {
+                    throw new \Exception(
+                        "No se puede eliminar el lote {$lote->codigo} porque la pieza {$pz->codigo} ya presenta variación de medida (Inicial: " .
+                        number_format($mtsIni, 4) . " m vs Actual: " . number_format($mtsAct, 4) . " m)."
+                    );
+                }
+            }
+
+            $producto = DB::table('productos')
+                ->where('id_producto', $lote->id_producto)
+                ->where('id_empresa', $idEmpresa)
+                ->lockForUpdate()
+                ->first();
+
+            $precioUnitario = $producto->precio_unitario_bodega ?? 0;
+            $ahora = now();
+            $user = Auth::user();
+            $idUsuario = $user->id_usuario ?? session('idUsuario');
+            $nombreCompleto = trim(($user->nombre ?? '') . ' ' . ($user->apellidos ?? ''));
+            $username = $user->username ?? session('nombreUsuario') ?? '';
+            $nombreUsuario = $nombreCompleto !== ''
+                ? ($username !== '' ? "{$nombreCompleto} ({$username})" : $nombreCompleto)
+                : ($username !== '' ? $username : "Usuario #{$idUsuario}");
+
+            $totalPiezasEliminadas = 0;
+            $totalMetrosEliminados = 0.0;
+            $totalLibrasEliminadas = 0.0;
+            $detallePiezasSnapshot = [];
+
+            // 5. Dar de baja lógica cada pieza y registrar contra-movimiento en Kardex
+            foreach ($piezas as $pz) {
+                $mts = round((float) $pz->cantidad_metros_actual, 4);
+                $lbs = round((float) $pz->peso_libras_actual, 4);
+
+                $totalPiezasEliminadas++;
+                $totalMetrosEliminados += $mts;
+                $totalLibrasEliminadas += $lbs;
+
+                $detallePiezasSnapshot[] = [
+                    'id_pieza'          => (int) $pz->id_pieza,
+                    'codigo'            => $pz->codigo,
+                    'metros_inicial'    => round((float) ($pz->cantidad_metros_inicial ?? $mts), 4),
+                    'metros_eliminados' => $mts,
+                    'libras_eliminadas' => $lbs,
+                ];
+
+                DB::table('piezas')
+                    ->where('id_pieza', $pz->id_pieza)
+                    ->where('id_empresa', $idEmpresa)
+                    ->update([
+                        'cantidad_metros_actual' => 0,
+                        'peso_libras_actual'     => 0,
+                        'estado'                 => 'ELIMINADA',
+                        'finalizado'             => 1,
+                        'eliminado'              => 1,
+                        'updated_at'             => $ahora,
+                    ]);
+
+                if ($mts > 0 || $lbs > 0) {
+                    $comentarioKardex = sprintf(
+                        'Eliminación lote %s — pieza %s (-%.4fm / -%.2flb) [%s]: %s',
+                        $lote->codigo,
+                        $pz->codigo,
+                        $mts,
+                        $lbs,
+                        $nombreUsuario,
+                        $motivo
+                    );
+
+                    DB::table('movimientos_inventario')->insert([
+                        'id_pieza'                => $pz->id_pieza,
+                        'id_producto'             => $lote->id_producto,
+                        'id_empresa'              => $idEmpresa,
+                        'tipo'                    => 'ajuste_salida',
+                        'cantidad'                => $mts,
+                        'cantidad_solicitada'     => $mts,
+                        'cantidad_total_retirada' => $mts,
+                        'tolerancia_aplicada'     => 0,
+                        'peso'                    => $lbs,
+                        'peso_neto_libras'        => $lbs,
+                        'precio_unitario_bodega'  => $precioUnitario,
+                        'saldo_metros'            => 0,
+                        'saldo_libras'            => 0,
+                        'fecha'                   => $ahora,
+                        'comentario'              => mb_substr($comentarioKardex, 0, 255, 'UTF-8'),
+                        'origen'                  => 'ELIMINACION_LOTE',
+                        'id_usuario'              => $idUsuario,
+                        'eliminado'               => 0,
+                        'created_at'              => $ahora,
+                    ]);
+                }
+            }
+
+            // 6. Marcar lote como eliminado y recalcular totales de lote y producto
+            DB::table('lotes')
+                ->where('id_lote', $lote->id_lote)
+                ->where('id_empresa', $idEmpresa)
+                ->update([
+                    'cantidad_total_metros' => 0,
+                    'peso_total_libras'     => 0,
+                    'total_piezas'          => 0,
+                    'eliminado'             => 1,
+                ]);
+
+            $this->actualizarTotales($lote->id_lote, $lote->id_producto);
+
+            // 7. Guardar registro en bitacora_lotes_eliminados
+            DB::table('bitacora_lotes_eliminados')->insert([
+                'id_empresa'              => $idEmpresa,
+                'id_producto'             => $lote->id_producto,
+                'codigo_producto'         => $producto->codigo ?? null,
+                'descripcion_producto'    => $producto->descripcion ?? null,
+                'id_lote'                 => $lote->id_lote,
+                'codigo_lote'             => $lote->codigo,
+                'fecha_ingreso_lote'      => $lote->fecha_ingreso ?? null,
+                'total_piezas_eliminadas' => $totalPiezasEliminadas,
+                'metros_eliminados'       => round($totalMetrosEliminados, 4),
+                'libras_eliminadas'       => round($totalLibrasEliminadas, 4),
+                'detalle_piezas'          => json_encode($detallePiezasSnapshot, JSON_UNESCAPED_UNICODE),
+                'motivo'                  => $motivo,
+                'id_usuario'              => $idUsuario,
+                'nombre_usuario'          => $nombreUsuario,
+                'ip_origen'               => $request->ip(),
+                'fecha_eliminacion'       => $ahora,
+                'created_at'              => $ahora,
+                'updated_at'              => $ahora,
+            ]);
+
+            DB::commit();
+
+            return response()->json([
+                'status'  => 'success',
+                'message' => sprintf(
+                    'Lote %s eliminado correctamente (%d piezas | %.4f m | %.2f lb). Se actualizó el inventario, Kardex y Bitácora.',
+                    $lote->codigo,
+                    $totalPiezasEliminadas,
+                    $totalMetrosEliminados,
+                    $totalLibrasEliminadas
+                ),
+            ]);
+        } catch (\Exception $e) {
+            DB::rollBack();
+            Log::warning('Intento fallido o bloqueado al eliminar lote ID ' . $idLote . ': ' . $e->getMessage());
+            return response()->json([
+                'status'  => 'error',
+                'message' => $e->getMessage(),
+            ], 422);
         }
     }
 
