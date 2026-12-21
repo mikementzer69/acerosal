@@ -479,8 +479,9 @@ class CompraController extends Controller
 
         $cambios = [];
         $actualizadosPorProducto = [];
+        $actualizadosPorDetalle = [];
 
-        DB::transaction(function () use ($compra, $idEmpresa, &$cambios, &$actualizadosPorProducto) {
+        DB::transaction(function () use ($compra, $idEmpresa, &$cambios, &$actualizadosPorProducto, &$actualizadosPorDetalle) {
             $detalles = CompraProducto::with('producto')
                 ->where('id_compra', $compra->id_compra)
                 ->where('id_empresa', $idEmpresa)
@@ -524,12 +525,14 @@ class CompraController extends Controller
                     }
                 }
 
-                $actualizadosPorProducto[$det->id_producto] = [
+                $infoDetalle = [
                     'cantidad'    => number_format($cantNueva, 4, '.', ''),
                     'peso_lb_mts' => $pesoLbM,
                     'milimetros'  => $prod->milimetros ?? '',
                     'pulgadas'    => $prod->pulgadas ?? '',
                 ];
+                $actualizadosPorProducto[$det->id_producto] = $infoDetalle;
+                $actualizadosPorDetalle[$det->id_compra_producto] = $infoDetalle;
 
                 $idFam = (int) ($prod->id_familia ?? 0);
                 if ($idFam > 0) {
@@ -547,9 +550,10 @@ class CompraController extends Controller
         });
 
         return response()->json([
-            'success'      => true,
-            'cambios'      => $cambios,
-            'actualizados' => $actualizadosPorProducto,
+            'success'              => true,
+            'cambios'              => $cambios,
+            'actualizados'         => $actualizadosPorProducto,
+            'actualizados_detalle' => $actualizadosPorDetalle,
         ]);
     }
 

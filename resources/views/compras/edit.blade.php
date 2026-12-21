@@ -215,7 +215,7 @@
                             <tbody id="tbody-familia-{{ $familiaComp->id_familia }}">
                                 @foreach($compra->compraProductos as $prod)
                                     @if($prod->producto->id_familia == $familiaComp->id_familia)
-                                    <tr class="fila-producto" data-relacion="{{ $prod->producto->peso_lb_mts ?? 0 }}">
+                                    <tr class="fila-producto" data-id-detalle="{{ $prod->id_compra_producto }}" data-relacion="{{ $prod->producto->peso_lb_mts ?? 0 }}">
                                         <td>
                                             <input type="hidden" name="id_producto[]" value="{{ $prod->id_producto }}">
                                             <input type="text" value="{{ $prod->producto->descripcion }}" class="form-input-table input-desc-prod" readonly style="background: #eee; text-align: left; font-weight: bold;">
@@ -645,11 +645,13 @@ async function refrescarPesosCompraEdit() {
         }
 
         const actualizados = data.actualizados || {};
+        const actualizadosDetalle = data.actualizados_detalle || {};
         const cambios = data.cambios || [];
 
         filas.forEach(tr => {
+            const idDet = tr.getAttribute('data-id-detalle');
             const idProd = tr.querySelector('input[name="id_producto[]"], select[name="id_producto[]"]')?.value;
-            const info = actualizados[idProd];
+            const info = (idDet && actualizadosDetalle[idDet]) ? actualizadosDetalle[idDet] : actualizados[idProd];
             if (!info) return;
 
             tr.setAttribute('data-relacion', info.peso_lb_mts || 0);

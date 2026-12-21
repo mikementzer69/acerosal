@@ -45,15 +45,16 @@ class InventarioController extends Controller
         return view('inventario.ver_estatico', compact('compra'));
     }
 
-    public function siguienteCodigoLote($idProducto)
+    public function siguienteCodigoLote(Request $request, $idProducto)
     {
         // 1. Buscamos el número más alto (correlativo) para ESTE producto en ESTA empresa
+        // No filtramos por eliminado para respetar el índice único unq_producto_empresa_lote
         $ultimoCorrelativo = Lote::where('id_producto', $idProducto)
             ->where('id_empresa', session('idEmpresa'))
-            ->where('eliminado', 0)
-            ->max('correlativo'); // Usamos una columna numérica directa
+            ->max('correlativo');
 
-        $nuevoNumero = ($ultimoCorrelativo ?? 0) + 1;
+        $offset = max(0, (int) $request->query('offset', 0));
+        $nuevoNumero = ($ultimoCorrelativo ?? 0) + 1 + $offset;
 
         return response()->json([
             'correlativo' => $nuevoNumero,
@@ -96,57 +97,114 @@ class InventarioController extends Controller
     public function detalleCompra($id)
     {
         try {
+            $idEmpresa = session('idEmpresa');
             $compra = Compra::with(['proveedor', 'empresa'])
-                ->where('id_empresa', session('idEmpresa'))
+                ->where('id_empresa', $idEmpresa)
                 ->findOrFail($id);
 
             // Determinamos el estado para el JS: 1 es Pendiente, 0 es Ingresado
             $estadoCompra = ($compra->nueva_compra == 1) ? 'PENDIENTE' : 'INGRESADO';
 
-            $detalle = CompraProducto::with(['producto'])
+            $filasCompra = CompraProducto::with(['producto.familia'])
                 ->where('id_compra', $id)
-                ->where('id_empresa', session('idEmpresa'))
+                ->where('id_empresa', $idEmpresa)
                 ->where('eliminado', 0)
-                ->get()
-                ->map(function ($cp) use ($id, $estadoCompra) {
+                ->orderBy('id_compra_producto', 'asc')
+                ->get();
 
-                    // 🪄 LA MAGIA: Si la compra ya está ingresada, buscamos las piezas REALES
-                    $piezasReales = [];
-                    if ($estadoCompra === 'INGRESADO') {
-                        $piezasReales = Pieza::where('id_producto', $cp->id_producto)
-                            ->whereExists(function ($query) use ($id) {
-                                $query->select(DB::raw(1))
-                                      ->from('lotes')
-                                      ->whereColumn('lotes.id_lote', 'piezas.id_lote')
-                                      ->where('lotes.id_compra', $id);
-                            })
-                            ->get()
-                            ->map(function($p) {
-                                return [
-                                    'Codigo' => $p->codigo,
-                                    'Cantidad_Metros_Inicial' => (float)$p->cantidad_metros_inicial,
-                                    'Peso_Libras_Inicial' => (float)$p->peso_libras_inicial
-                                ];
-                            });
+            // Contar apariciones por id_producto para distinguir medidas repetidas en distintos renglones
+            $conteoPorProducto = [];
+            foreach ($filasCompra as $fila) {
+                $pid = (int) $fila->id_producto;
+                $conteoPorProducto[$pid] = ($conteoPorProducto[$pid] ?? 0) + 1;
+            }
+
+            // Consultar el último correlativo de lote por producto en una sola consulta
+            $idsProductosCompra = array_keys($conteoPorProducto);
+            $maxCorrelativos = [];
+            if (!empty($idsProductosCompra)) {
+                $maxCorrelativos = Lote::where('id_empresa', $idEmpresa)
+                    ->whereIn('id_producto', $idsProductosCompra)
+                    ->select('id_producto', DB::raw('MAX(correlativo) as max_corr'))
+                    ->groupBy('id_producto')
+                    ->pluck('max_corr', 'id_producto')
+                    ->toArray();
+            }
+
+            // Si la compra ya fue ingresada, cargar sus lotes ordenados para emparejar cada renglón con su lote real
+            $lotesIngresadosPorProducto = [];
+            if ($estadoCompra === 'INGRESADO') {
+                $lotesCompra = Lote::with('piezas')
+                    ->where('id_compra', $id)
+                    ->where('id_empresa', $idEmpresa)
+                    ->where('eliminado', 0)
+                    ->orderBy('id_lote', 'asc')
+                    ->get();
+
+                foreach ($lotesCompra as $loteIng) {
+                    $lotesIngresadosPorProducto[(int) $loteIng->id_producto][] = $loteIng;
+                }
+            }
+
+            $aparicionActualPorProd = [];
+            $detalle = $filasCompra->map(function ($cp) use (
+                $estadoCompra,
+                $conteoPorProducto,
+                $maxCorrelativos,
+                $lotesIngresadosPorProducto,
+                &$aparicionActualPorProd
+            ) {
+                $idProd = (int) $cp->id_producto;
+                $aparicionActualPorProd[$idProd] = ($aparicionActualPorProd[$idProd] ?? 0) + 1;
+                $indiceAparicion = $aparicionActualPorProd[$idProd];
+                $totalApariciones = $conteoPorProducto[$idProd] ?? 1;
+
+                $corrSugerido = ((int) ($maxCorrelativos[$idProd] ?? 0)) + $indiceAparicion;
+                $codSugerido = 'L' . str_pad($corrSugerido, 5, '0', STR_PAD_LEFT);
+
+                $piezasReales = [];
+                if ($estadoCompra === 'INGRESADO') {
+                    $loteCorrespondiente = $lotesIngresadosPorProducto[$idProd][$indiceAparicion - 1] ?? null;
+                    if ($loteCorrespondiente) {
+                        $codSugerido = $loteCorrespondiente->codigo;
+                        $corrSugerido = (int) $loteCorrespondiente->correlativo;
+                        $piezasReales = $loteCorrespondiente->piezas->map(function ($p) {
+                            return [
+                                'Codigo' => $p->codigo,
+                                'Cantidad_Metros_Inicial' => (float) $p->cantidad_metros_inicial,
+                                'Peso_Libras_Inicial' => (float) $p->peso_libras_inicial,
+                            ];
+                        })->values()->all();
                     }
+                }
 
-                    return [
-                        'idProductos'           => $cp->id_producto,
-                        'Codigo'                => $cp->producto->codigo ?? '',
-                        'Descripcion'           => $cp->producto->descripcion ?? '',
-                        'Milimetros'            => $cp->producto->milimetros ?? '0.00',
-                        'Pulgadas'              => $cp->producto->pulgadas ?? '-',
-                        'Peso_Total_Libras'     => (float) $cp->peso_libra,
-                        'Cantidad_Total_Metros' => (float) $cp->cantidad,
-                        'piezas'                => $piezasReales, // Mandamos las piezas de la DB
-                        'Total_Piezas'          => count($piezasReales),
-                    ];
-                });
+                return [
+                    'idCompraProducto'      => (int) $cp->id_compra_producto,
+                    'loteKey'               => (string) $cp->id_compra_producto,
+                    'idProductos'           => $idProd,
+                    'Codigo'                => $cp->producto->codigo ?? '',
+                    'Descripcion'           => $cp->producto->descripcion ?? '',
+                    'Familia'               => $cp->producto->familia->nombre ?? '',
+                    'Milimetros'            => $cp->producto->milimetros ?? '0.00',
+                    'Pulgadas'              => $cp->producto->pulgadas ?? '-',
+                    'Peso_KG'               => (float) $cp->peso_kg,
+                    'Precio_KG_EUR'         => (float) $cp->precio_kg_eu,
+                    'Precio_KG_USD'         => (float) $cp->precio_kg_usd,
+                    'Peso_Total_Libras'     => (float) $cp->peso_libra,
+                    'Cantidad_Total_Metros' => (float) $cp->cantidad,
+                    'Codigo_Lote_Sugerido'  => $codSugerido,
+                    'Correlativo_Sugerido'  => $corrSugerido,
+                    'Aparicion_Indice'      => $indiceAparicion,
+                    'Aparicion_Total'       => $totalApariciones,
+                    'piezas'                => $piezasReales,
+                    'Total_Piezas'          => count($piezasReales),
+                ];
+            })->values()->all();
 
             // Buscamos si existe un borrador para esta compra (priorizando el usuario actual)
             $idUsuarioActual = session('idUsuario') ?? 1;
             $borrador = InventarioBorrador::where('id_compra', $id)
-                ->where('id_empresa', session('idEmpresa'))
+                ->where('id_empresa', $idEmpresa)
                 ->orderByRaw('CASE WHEN id_usuario = ? THEN 0 ELSE 1 END', [$idUsuarioActual])
                 ->orderByDesc('id_borrador')
                 ->first();
@@ -155,27 +213,7 @@ class InventarioController extends Controller
             if ($borrador && !empty($borrador->datos_json)) {
                 $decoded = json_decode($borrador->datos_json, true);
                 if (is_array($decoded)) {
-                    // Sincronizar metros/pesos frescos de compra_producto dentro del borrador
-                    $mapaDetalle = [];
-                    foreach ($detalle as $dItem) {
-                        $mapaDetalle[(string) $dItem['idProductos']] = $dItem;
-                    }
-                    if (!empty($decoded['lotes']) && is_array($decoded['lotes'])) {
-                        foreach ($decoded['lotes'] as $idProdKey => &$loteDraft) {
-                            if (isset($mapaDetalle[(string) $idProdKey]) && is_array($loteDraft)) {
-                                $fresco = $mapaDetalle[(string) $idProdKey];
-                                $pesoLbFresco = (float) $fresco['Peso_Total_Libras'];
-                                $metrosFrescos = (float) $fresco['Cantidad_Total_Metros'];
-                                $loteDraft['Peso_Total_Libras'] = $pesoLbFresco;
-                                $loteDraft['Cantidad_Total_Metros'] = $metrosFrescos;
-                                if ($metrosFrescos > 0) {
-                                    $loteDraft['Relacion_Cantidad_Peso'] = $pesoLbFresco / $metrosFrescos;
-                                }
-                            }
-                        }
-                        unset($loteDraft);
-                    }
-                    $borradorData = $decoded;
+                    $borradorData = $this->normalizarBorradorInventario($decoded, $detalle);
                 }
             }
 
@@ -200,6 +238,170 @@ class InventarioController extends Controller
                 'message' => 'Error: ' . $e->getMessage()
             ]);
         }
+    }
+
+    /**
+     * Normaliza un borrador de inventario (tanto esquema nuevo por id_compra_producto
+     * como borradores anteriores guardados por id_producto) para sincronizar pesos/metros
+     * y conservar piezas digitadas sin colisionar cuando una medida se repite en la compra.
+     */
+    private function normalizarBorradorInventario(array $decoded, array $detalle): array
+    {
+        $lotesRaw = is_array($decoded['lotes'] ?? null) ? $decoded['lotes'] : [];
+        $piezasRaw = is_array($decoded['piezasVisuales'] ?? null) ? $decoded['piezasVisuales'] : [];
+
+        // Detectar si el borrador ya viene con el esquema nuevo (indexado por loteKey / id_compra_producto)
+        $esEsquemaNuevo = ((int) ($decoded['version_esquema'] ?? 0)) >= 2;
+        if (!$esEsquemaNuevo && !empty($lotesRaw)) {
+            $primerLote = reset($lotesRaw);
+            if (is_array($primerLote) && (isset($primerLote['Lote_Key']) || isset($primerLote['Id_Compra_Producto']))) {
+                $esEsquemaNuevo = true;
+            }
+        }
+
+        $lotesNormalizados = [];
+        $piezasNormalizadas = [];
+        $codigosUsadosPorProd = [];
+
+        $recalcularGrupos = function (array $grupos, float $relacion): array {
+            $salida = [];
+            $conteoAcumulado = 0;
+            foreach ($grupos as $g) {
+                if (!is_array($g)) {
+                    continue;
+                }
+                $cant = (int) ($g['Cantidad'] ?? 0);
+                $metrosUnit = (float) ($g['MetrosUnitario'] ?? 0);
+                if ($cant <= 0 || $metrosUnit <= 0) {
+                    continue;
+                }
+                $inicio = $conteoAcumulado + 1;
+                $fin = $conteoAcumulado + $cant;
+                $conteoAcumulado = $fin;
+
+                $pesoUnit = $relacion * $metrosUnit;
+                $salida[] = [
+                    'CodigoVisual'   => $cant === 1
+                        ? str_pad((string) $inicio, 3, '0', STR_PAD_LEFT)
+                        : (str_pad((string) $inicio, 3, '0', STR_PAD_LEFT) . ' - ' . str_pad((string) $fin, 3, '0', STR_PAD_LEFT)),
+                    'Cantidad'       => $cant,
+                    'MetrosUnitario' => $metrosUnit,
+                    'PesoUnitario'   => $pesoUnit,
+                    'PesoTotal'      => $pesoUnit * $cant,
+                ];
+            }
+            return $salida;
+        };
+
+        if ($esEsquemaNuevo) {
+            foreach ($detalle as $dItem) {
+                $key = (string) $dItem['loteKey'];
+                $idProd = (int) $dItem['idProductos'];
+                $pesoLb = (float) $dItem['Peso_Total_Libras'];
+                $metros = (float) $dItem['Cantidad_Total_Metros'];
+                $relacion = $metros > 0 ? ($pesoLb / $metros) : 0.0;
+
+                $loteDraft = is_array($lotesRaw[$key] ?? null) ? $lotesRaw[$key] : [];
+                $gruposDraft = is_array($piezasRaw[$key] ?? null) ? $piezasRaw[$key] : [];
+
+                $codigoCandidato = trim((string) ($loteDraft['Codigo'] ?? ''));
+                if ($codigoCandidato === '' || isset($codigosUsadosPorProd[$idProd][$codigoCandidato])) {
+                    $codigoCandidato = $dItem['Codigo_Lote_Sugerido'];
+                }
+                $codigosUsadosPorProd[$idProd][$codigoCandidato] = true;
+
+                $gruposLimpios = $recalcularGrupos($gruposDraft, $relacion);
+                $totalPiezas = array_sum(array_column($gruposLimpios, 'Cantidad'));
+
+                $lotesNormalizados[$key] = [
+                    'Lote_Key'               => $key,
+                    'Id_Compra_Producto'     => (int) $dItem['idCompraProducto'],
+                    'Id_Productos'           => $idProd,
+                    'Codigo_Producto'        => $dItem['Codigo'],
+                    'Codigo'                 => $codigoCandidato,
+                    'Fecha_Ingreso'          => $loteDraft['Fecha_Ingreso'] ?? now()->toDateString(),
+                    'Peso_Total_Libras'      => $pesoLb,
+                    'Cantidad_Total_Metros'  => $metros,
+                    'Relacion_Cantidad_Peso' => $relacion,
+                    'Total_Piezas'           => $totalPiezas,
+                ];
+                $piezasNormalizadas[$key] = $gruposLimpios;
+            }
+        } else {
+            // Migración transparente desde borrador legado (indexado por id_producto)
+            $itemsPorProducto = [];
+            foreach ($detalle as $dItem) {
+                $itemsPorProducto[(int) $dItem['idProductos']][] = $dItem;
+            }
+
+            foreach ($itemsPorProducto as $idProd => $listaItems) {
+                $prodKeyLegacy = (string) $idProd;
+                $loteLegacy = is_array($lotesRaw[$prodKeyLegacy] ?? null) ? $lotesRaw[$prodKeyLegacy] : [];
+                $gruposLegacy = is_array($piezasRaw[$prodKeyLegacy] ?? null) ? $piezasRaw[$prodKeyLegacy] : [];
+
+                // Si la medida aparece varias veces en la compra, asignamos las piezas guardadas
+                // al renglón cuyos metros facturados sean más cercanos a los metros digitados en el borrador.
+                $indiceDestinoGrupos = 0;
+                if (count($listaItems) > 1 && !empty($gruposLegacy)) {
+                    $sumaMetrosLegacy = 0.0;
+                    foreach ($gruposLegacy as $g) {
+                        $sumaMetrosLegacy += ((int) ($g['Cantidad'] ?? 0)) * ((float) ($g['MetrosUnitario'] ?? 0));
+                    }
+                    $menorDiferencia = null;
+                    foreach ($listaItems as $idx => $candidato) {
+                        $dif = abs(((float) $candidato['Cantidad_Total_Metros']) - $sumaMetrosLegacy);
+                        if ($menorDiferencia === null || $dif < $menorDiferencia) {
+                            $menorDiferencia = $dif;
+                            $indiceDestinoGrupos = $idx;
+                        }
+                    }
+                }
+
+                foreach ($listaItems as $idx => $dItem) {
+                    $key = (string) $dItem['loteKey'];
+                    $pesoLb = (float) $dItem['Peso_Total_Libras'];
+                    $metros = (float) $dItem['Cantidad_Total_Metros'];
+                    $relacion = $metros > 0 ? ($pesoLb / $metros) : 0.0;
+
+                    // Para medidas únicas conservamos el código del borrador (ej. L00107);
+                    // para medidas repetidas usamos los códigos consecutivos sugeridos para evitar duplicados.
+                    if (count($listaItems) === 1 && !empty($loteLegacy['Codigo'])) {
+                        $codigoAsignado = trim((string) $loteLegacy['Codigo']);
+                    } else {
+                        $codigoAsignado = $dItem['Codigo_Lote_Sugerido'];
+                    }
+                    if (isset($codigosUsadosPorProd[$idProd][$codigoAsignado])) {
+                        $codigoAsignado = $dItem['Codigo_Lote_Sugerido'];
+                    }
+                    $codigosUsadosPorProd[$idProd][$codigoAsignado] = true;
+
+                    $gruposEsteItem = ($idx === $indiceDestinoGrupos)
+                        ? $recalcularGrupos($gruposLegacy, $relacion)
+                        : [];
+                    $totalPiezas = array_sum(array_column($gruposEsteItem, 'Cantidad'));
+
+                    $lotesNormalizados[$key] = [
+                        'Lote_Key'               => $key,
+                        'Id_Compra_Producto'     => (int) $dItem['idCompraProducto'],
+                        'Id_Productos'           => $idProd,
+                        'Codigo_Producto'        => $dItem['Codigo'],
+                        'Codigo'                 => $codigoAsignado,
+                        'Fecha_Ingreso'          => $loteLegacy['Fecha_Ingreso'] ?? now()->toDateString(),
+                        'Peso_Total_Libras'      => $pesoLb,
+                        'Cantidad_Total_Metros'  => $metros,
+                        'Relacion_Cantidad_Peso' => $relacion,
+                        'Total_Piezas'           => $totalPiezas,
+                    ];
+                    $piezasNormalizadas[$key] = $gruposEsteItem;
+                }
+            }
+        }
+
+        return [
+            'version_esquema' => 2,
+            'lotes'           => $lotesNormalizados,
+            'piezasVisuales'  => $piezasNormalizadas,
+        ];
     }
 
     public function verificarCodigoLote(Request $request)
@@ -256,6 +458,7 @@ public function guardarAutomatico(Request $request)
 
         foreach ($lotes as $lote) {
             $idProd = (int) ($lote['Id_Productos'] ?? 0);
+            $loteKey = (string) ($lote['Lote_Key'] ?? $lote['Id_Compra_Producto'] ?? $idProd);
             $codigoLote = trim($lote['Codigo'] ?? '');
 
             if ($idProd <= 0 || $codigoLote === '') {
@@ -279,14 +482,32 @@ public function guardarAutomatico(Request $request)
                 ->where('id_familia', $producto->id_familia)
                 ->value('precio_unitario_bodega') ?? 0;
 
-            // D. Cálculo de correlativo
+            // D. Cálculo de correlativo único consecutivo por producto y empresa
             $ultimoCorrelativo = Lote::where('id_producto', $idProd)
                 ->where('id_empresa', session('idEmpresa'))
                 ->max('correlativo');
             $nuevoCorrelativo = ($ultimoCorrelativo ?? 0) + 1;
 
+            // Evitar colisión de código de lote si existen varios lotes del mismo producto
+            $codigoExistente = Lote::where('id_producto', $idProd)
+                ->where('id_empresa', session('idEmpresa'))
+                ->where('codigo', $codigoLote)
+                ->where('eliminado', 0)
+                ->exists();
+            if ($codigoExistente) {
+                $codigoLote = 'L' . str_pad($nuevoCorrelativo, 5, '0', STR_PAD_LEFT);
+            }
+
             // E. CALCULAR DIFERENCIAS ANTES DE CREAR EL LOTE
-            $piezasEsteLote = $todasLasPiezas[$idProd] ?? [];
+            if (array_key_exists($loteKey, $todasLasPiezas)) {
+                $piezasEsteLote = $todasLasPiezas[$loteKey] ?? [];
+            } else {
+                $piezasEsteLote = $todasLasPiezas[$idProd] ?? [];
+            }
+
+            if (empty($piezasEsteLote)) {
+                throw new \Exception("El lote {$codigoLote} del producto {$producto->codigo} no tiene piezas asignadas.");
+            }
             $sumaMetrosReales = 0;
             $sumaLibrasReales = 0;
             $relacionPeso = (float) ($lote['Relacion_Cantidad_Peso'] ?? 0);
@@ -394,9 +615,8 @@ public function guardarAutomatico(Request $request)
         // H. Finalizar Compra (Ya se hace dentro de procesarCostos, pero lo aseguramos)
         $compra->update(['nueva_compra' => 0]);
 
-        // I. Eliminar borrador si existía
+        // I. Eliminar borradores de esta compra si existían
         InventarioBorrador::where('id_compra', $idCompra)
-            ->where('id_usuario', session('idUsuario') ?? 1)
             ->where('id_empresa', session('idEmpresa'))
             ->delete();
 
@@ -418,6 +638,7 @@ public function guardarAutomatico(Request $request)
             $piezasVisuales = $request->input('piezasVisuales', '{}');
 
             $datosJson = json_encode([
+                'version_esquema' => 2,
                 'lotes' => json_decode($lotes, true),
                 'piezasVisuales' => json_decode($piezasVisuales, true)
             ]);
