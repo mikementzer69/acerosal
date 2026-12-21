@@ -201,10 +201,13 @@
     .cb-input.cb-seleccionado { border-color: #38bdf8 !important; font-weight: 700; }
     .cb-btn-icono { position: absolute; top: 0; height: 42px; width: 26px; background: transparent !important; border: none !important; color: #94a3b8; cursor: pointer; padding: 0 !important; }
     .cb-btn-icono:hover { color: #f8fafc; }
-    #cbLimpiar { right: 30px; }
-    #cbToggle { right: 4px; }
-    #cbChevron { font-size: 12px; transition: transform .15s; }
-    #cbChevron.abierto { transform: rotate(180deg); color: #38bdf8; }
+    #cbLimpiar, #cfLimpiar { right: 30px; }
+    #cbToggle, #cfToggle { right: 4px; }
+    #cbChevron, #cfChevron { font-size: 12px; transition: transform .15s; }
+    #cbChevron.abierto, #cfChevron.abierto { transform: rotate(180deg); color: #38bdf8; }
+    .cb-color-dot { width: 10px; height: 10px; border-radius: 999px; border: 1px solid rgba(0,0,0,.18); flex-shrink: 0; display: inline-block; }
+    .cb-code-pill { font-family: monospace; font-size: 10px; padding: 1px 6px; border-radius: 4px; background: #f1f5f9; color: #475569; margin-left: 6px; }
+    .cb-item.hl .cb-code-pill { background: rgba(255,255,255,.22); color: #fff; }
     .cb-lista { position: absolute; left: 0; right: 0; top: 46px; background: #fff; border: 1px solid #cbd5e1; border-radius: 12px; box-shadow: 0 18px 40px rgba(0,0,0,.45); z-index: 1000; max-height: 280px; overflow-y: auto; min-width: 340px; }
     .cb-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; text-align: left; padding: 9px 14px; background: #fff !important; border: none !important; border-bottom: 1px solid #f1f5f9 !important; cursor: pointer; color: #1e293b !important; border-radius: 0 !important; }
     .cb-item.sel { background: #eff6ff !important; }
@@ -254,15 +257,27 @@
 
         <div class="consulta-filter-grid">
             <div class="consulta-col">
-                <label class="consulta-label">
-                    <i class="fa-solid fa-sitemap"></i> 1. FAMILIA / CALIDAD
+                <label class="consulta-label" style="justify-content: space-between;">
+                    <span><i class="fa-solid fa-sitemap"></i> 1. FAMILIA / CALIDAD</span>
+                    <span id="cfCuenta" class="cb-cuenta">{{ $familias->count() }} calidad(es)</span>
                 </label>
-                <select id="selectFamilia" class="consulta-select" onchange="cargarProductos(this.value)">
-                    <option value="">-- Seleccione Calidad --</option>
-                    @foreach($familias as $f)
-                        <option value="{{ $f->id_familia }}">{{ $f->nombre }}</option>
-                    @endforeach
-                </select>
+
+                <div class="cb-wrap" id="cfWrap">
+                    <i class="fa-solid fa-magnifying-glass cb-icono"></i>
+                    <input type="text" id="cfBuscar" class="consulta-select cb-input" autocomplete="off"
+                           placeholder="Buscar calidad (ej. K-500, 4140, 1045, Inox)...">
+                    <button type="button" id="cfLimpiar" class="cb-btn-icono" style="display:none;" title="Limpiar calidad">
+                        <i class="fa-solid fa-circle-xmark"></i>
+                    </button>
+                    <button type="button" id="cfToggle" class="cb-btn-icono" title="Mostrar calidades">
+                        <i class="fa-solid fa-chevron-down" id="cfChevron"></i>
+                    </button>
+
+                    <div id="cfLista" class="cb-lista" style="display:none;"></div>
+                </div>
+
+                {{-- Valor real de la familia elegida (lo consume realizarConsulta) --}}
+                <input type="hidden" id="selectFamilia" value="">
             </div>
 
             <div class="consulta-col">
@@ -673,7 +688,207 @@ function cbInicializar() {
     });
 }
 
-document.addEventListener('DOMContentLoaded', cbInicializar);
+// =====================================================================
+// COMBOBOX DE FAMILIA / CALIDAD (estilo CRM)
+// =====================================================================
+@php
+    $familiasJson = collect($familias ?? [])->map(function ($f) {
+        return [
+            'id_familia' => (int) $f->id_familia,
+            'nombre' => (string) ($f->nombre ?? ''),
+            'codigo' => (string) ($f->codigo ?? ''),
+            'descripcion' => (string) ($f->descripcion ?? ''),
+            'detalle_color' => (string) ($f->detalle_color ?? ''),
+        ];
+    })->values();
+@endphp
+const CF = {
+    raw: @json($familiasJson),
+    abierto: false,
+    editando: false,
+    idx: 0,
+    seleccionado: null,
+    visibles: []
+};
+
+const cfEl = {
+    buscar: () => document.getElementById('cfBuscar'),
+    lista: () => document.getElementById('cfLista'),
+    limpiar: () => document.getElementById('cfLimpiar'),
+    chevron: () => document.getElementById('cfChevron'),
+    cuenta: () => document.getElementById('cfCuenta'),
+    hidden: () => document.getElementById('selectFamilia')
+};
+
+function cfFiltrar() {
+    const rawTxt = CF.editando ? cfEl.buscar().value : '';
+    const q = cbNorm(rawTxt);
+    const qc = cbCompact(rawTxt);
+
+    const res = CF.raw.filter(f => {
+        if (!q) return true;
+        const base = `${f.nombre || ''} ${f.codigo || ''} ${f.descripcion || ''}`;
+        return cbNorm(base).includes(q) || (qc.length >= 2 && cbCompact(base).includes(qc));
+    });
+    res.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { numeric: true, sensitivity: 'base' }));
+    return res;
+}
+
+function cfRender() {
+    const lista = cfEl.lista();
+    CF.visibles = cfFiltrar();
+    if (CF.idx >= CF.visibles.length) CF.idx = Math.max(0, CF.visibles.length - 1);
+
+    cfEl.cuenta().textContent = `${CF.visibles.length} calidad(es)`;
+
+    if (!CF.visibles.length) {
+        lista.innerHTML = `<div class="cb-vacio"><i class="fa-solid fa-magnifying-glass-minus"></i><br>No se encontró ninguna calidad con "<strong>${cbEsc(cfEl.buscar().value)}</strong>".</div>`;
+        return;
+    }
+
+    const idSel = cfEl.hidden().value;
+    lista.innerHTML = CF.visibles.map((f, i) => {
+        const clases = ['cb-item'];
+        if (i === CF.idx) clases.push('hl');
+        else if (String(f.id_familia) === String(idSel)) clases.push('sel');
+
+        const dot = f.detalle_color
+            ? `<span class="cb-color-dot" style="background-color:${cbEsc(f.detalle_color)};"></span>`
+            : '';
+        const codPill = (f.codigo && f.codigo !== f.nombre)
+            ? `<span class="cb-code-pill">${cbEsc(f.codigo)}</span>`
+            : '';
+        const desc = f.descripcion
+            ? `<div class="cb-item-sub">${cbEsc(f.descripcion)}</div>`
+            : '';
+
+        return `<button type="button" class="${clases.join(' ')}" data-i="${i}">
+                    <div style="min-width:0; flex:1;">
+                        <div class="cb-item-titulo" style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                            ${dot}<span>${cbEsc(f.nombre)}</span>${codPill}
+                        </div>
+                        ${desc}
+                    </div>
+                </button>`;
+    }).join('');
+
+    const hl = lista.querySelector('.cb-item.hl');
+    if (hl) hl.scrollIntoView({ block: 'nearest' });
+}
+
+function cfAbrir(mostrarTodos = false) {
+    if (mostrarTodos) CF.editando = false;
+    CF.abierto = true;
+    CF.idx = 0;
+    cfEl.lista().style.display = 'block';
+    cfEl.chevron().classList.add('abierto');
+    cfRender();
+}
+
+function cfCerrar() {
+    CF.abierto = false;
+    CF.editando = false;
+    cfEl.lista().style.display = 'none';
+    cfEl.chevron().classList.remove('abierto');
+    if (CF.seleccionado) cfEl.buscar().value = CF.seleccionado.nombre;
+}
+
+function cfElegir(f) {
+    if (!f) return;
+    CF.seleccionado = f;
+    cfEl.hidden().value = f.id_familia;
+    const buscar = cfEl.buscar();
+    buscar.value = f.nombre;
+    buscar.classList.add('cb-seleccionado');
+    cfEl.limpiar().style.display = 'block';
+    cfCerrar();
+    cargarProductos(String(f.id_familia));
+}
+
+function cfLimpiarFamilia(mantenerFoco = true) {
+    CF.seleccionado = null;
+    CF.editando = false;
+    cfEl.hidden().value = '';
+    const buscar = cfEl.buscar();
+    buscar.value = '';
+    buscar.classList.remove('cb-seleccionado');
+    cfEl.limpiar().style.display = 'none';
+    cargarProductos('');
+    if (mantenerFoco) {
+        cfAbrir(true);
+        buscar.focus();
+    } else {
+        cfCerrar();
+        cfEl.cuenta().textContent = `${CF.raw.length} calidad(es)`;
+    }
+}
+
+function cfInicializar() {
+    const buscar = cfEl.buscar();
+    if (!buscar || buscar.dataset.init) return;
+    buscar.dataset.init = '1';
+
+    buscar.addEventListener('focus', () => cfAbrir());
+    buscar.addEventListener('click', () => { if (!CF.abierto) cfAbrir(); });
+    buscar.addEventListener('input', () => {
+        if (CF.seleccionado) {
+            CF.seleccionado = null;
+            cfEl.hidden().value = '';
+            buscar.classList.remove('cb-seleccionado');
+            cargarProductos('');
+        }
+        CF.editando = true;
+        cfEl.limpiar().style.display = buscar.value ? 'block' : 'none';
+        if (!CF.abierto) cfAbrir(); else { CF.idx = 0; cfRender(); }
+    });
+    buscar.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            if (!CF.abierto) cfAbrir(); else { CF.idx = Math.min(CF.idx + 1, CF.visibles.length - 1); cfRender(); }
+        } else if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            CF.idx = Math.max(CF.idx - 1, 0); cfRender();
+        } else if (e.key === 'Enter') {
+            e.preventDefault();
+            if (CF.abierto && CF.visibles[CF.idx]) cfElegir(CF.visibles[CF.idx]);
+        } else if (e.key === 'Escape') {
+            e.preventDefault();
+            cfCerrar();
+        }
+    });
+
+    cfEl.lista().addEventListener('mousedown', (e) => {
+        const btn = e.target.closest('.cb-item');
+        if (!btn) return;
+        e.preventDefault();
+        cfElegir(CF.visibles[parseInt(btn.dataset.i, 10)]);
+    });
+    cfEl.lista().addEventListener('mousemove', (e) => {
+        const btn = e.target.closest('.cb-item');
+        if (!btn) return;
+        const i = parseInt(btn.dataset.i, 10);
+        if (i !== CF.idx) {
+            CF.idx = i;
+            cfEl.lista().querySelectorAll('.cb-item').forEach((el, k) => {
+                el.classList.toggle('hl', k === i);
+            });
+        }
+    });
+
+    document.getElementById('cfToggle').addEventListener('click', () => {
+        CF.abierto ? cfCerrar() : cfAbrir(true);
+    });
+    cfEl.limpiar().addEventListener('click', () => cfLimpiarFamilia(true));
+
+    document.addEventListener('click', (e) => {
+        if (CF.abierto && !e.target.closest('#cfWrap')) cfCerrar();
+    });
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    cfInicializar();
+    cbInicializar();
+});
 
 function cargarProductos(idFamilia) {
     cbInicializar();
@@ -740,8 +955,7 @@ function cargarPiezas(idProducto) {
 function limpiarFiltrosConsulta() {
     const inp = document.getElementById('inputBusquedaRapida');
     if (inp) inp.value = '';
-    document.getElementById('selectFamilia').value = '';
-    cargarProductos('');
+    cfLimpiarFamilia(false);
 }
 
 
