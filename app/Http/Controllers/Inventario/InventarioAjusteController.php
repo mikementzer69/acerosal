@@ -1061,12 +1061,32 @@ class InventarioAjusteController extends Controller
         $fechaInicio = $request->fecha_inicio;
         $fechaFin = $request->fecha_fin;
 
-        $productos = $request->filled('id_familia')
-            ? DB::table('productos')
-                ->where('id_familia', $request->id_familia)
-                ->where('id_empresa', session('idEmpresa'))
-                ->get()
-            : [];
+        $idEmpresa = session('idEmpresa');
+        $productos = [];
+        if ($request->filled('id_familia')) {
+            $stockPiezas = DB::table('piezas')
+                ->select('id_producto', DB::raw('SUM(cantidad_metros_actual) as metros_disponibles'))
+                ->where('id_empresa', $idEmpresa)
+                ->where('eliminado', 0)
+                ->groupBy('id_producto');
+
+            $productos = DB::table('productos as p')
+                ->leftJoinSub($stockPiezas, 's', 's.id_producto', '=', 'p.id_producto')
+                ->where('p.id_familia', $request->id_familia)
+                ->where('p.id_empresa', $idEmpresa)
+                ->where('p.eliminado', 0)
+                ->select(
+                    'p.id_producto',
+                    'p.codigo',
+                    'p.descripcion',
+                    'p.milimetros',
+                    'p.pulgadas',
+                    'p.peso_lb_mts',
+                    DB::raw('IFNULL(s.metros_disponibles, 0) as metros_disponibles')
+                )
+                ->orderBy('p.descripcion')
+                ->get();
+        }
 
         // Al abrir el Kardex no se muestran movimientos: solo los filtros.
         // Se consulta únicamente cuando el usuario selecciona un producto
