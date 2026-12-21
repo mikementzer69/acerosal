@@ -183,6 +183,40 @@
         transform: translateY(-1px);
         box-shadow: 0 4px 12px rgba(37, 99, 235, 0.4);
     }
+
+    /* ===== COMBOBOX DE MEDIDAS (estilo CRM) ===== */
+    .cb-cuenta { font-size: 11px; color: #94a3b8; font-weight: 400; text-transform: none; font-family: monospace; letter-spacing: 0; }
+    .cb-filtros { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+    .cb-filtro { position: relative; }
+    .cb-filtro span { position: absolute; left: 10px; top: 0; bottom: 0; display: flex; align-items: center; font-size: 10px; font-weight: 700; pointer-events: none; }
+    .cb-mm span { color: #34d399; }
+    .cb-plg span { color: #fbbf24; }
+    .cb-filtro input { width: 100%; height: 34px; background: #0f172a !important; border-radius: 8px !important; color: #f8fafc !important; font-size: 12px; outline: none; padding: 4px 8px 4px 38px !important; }
+    .cb-mm input { border: 1px solid #059669 !important; }
+    .cb-plg input { border: 1px solid #d97706 !important; }
+    .cb-filtro input:disabled { background: #1e293b !important; border-color: #334155 !important; cursor: not-allowed; }
+    .cb-wrap { position: relative; }
+    .cb-wrap .cb-icono { position: absolute; left: 12px; top: 14px; font-size: 12px; color: #64748b; pointer-events: none; }
+    .cb-input { padding-left: 32px !important; padding-right: 58px !important; cursor: text !important; }
+    .cb-input.cb-seleccionado { border-color: #38bdf8 !important; font-weight: 700; }
+    .cb-btn-icono { position: absolute; top: 0; height: 42px; width: 26px; background: transparent !important; border: none !important; color: #94a3b8; cursor: pointer; padding: 0 !important; }
+    .cb-btn-icono:hover { color: #f8fafc; }
+    #cbLimpiar { right: 30px; }
+    #cbToggle { right: 4px; }
+    #cbChevron { font-size: 12px; transition: transform .15s; }
+    #cbChevron.abierto { transform: rotate(180deg); color: #38bdf8; }
+    .cb-lista { position: absolute; left: 0; right: 0; top: 46px; background: #fff; border: 1px solid #cbd5e1; border-radius: 12px; box-shadow: 0 18px 40px rgba(0,0,0,.45); z-index: 1000; max-height: 280px; overflow-y: auto; min-width: 340px; }
+    .cb-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; text-align: left; padding: 9px 14px; background: #fff !important; border: none !important; border-bottom: 1px solid #f1f5f9 !important; cursor: pointer; color: #1e293b !important; border-radius: 0 !important; }
+    .cb-item.sel { background: #eff6ff !important; }
+    .cb-item.hl { background: #2563eb !important; color: #fff !important; }
+    .cb-item-titulo { font-size: 12.5px; font-weight: 700; }
+    .cb-item-sub { font-size: 11px; margin-top: 2px; color: #64748b; }
+    .cb-item.hl .cb-item-sub { color: #dbeafe; }
+    .cb-badge { flex-shrink: 0; padding: 2px 9px; border-radius: 999px; font-size: 10px; font-weight: 700; font-family: monospace; background: #d1fae5; color: #065f46; border: 1px solid #a7f3d0; }
+    .cb-badge.sin { background: #ffe4e6; color: #be123c; border-color: #fecdd3; font-family: Arial, sans-serif; }
+    .cb-item.hl .cb-badge { background: #34d399; color: #022c22; border-color: #34d399; }
+    .cb-item.hl .cb-badge.sin { background: #f43f5e; color: #fff; border-color: #f43f5e; }
+    .cb-vacio { padding: 16px; text-align: center; font-size: 12px; color: #64748b; }
 </style>
 
     {{-- =========================
@@ -232,12 +266,38 @@
             </div>
 
             <div class="consulta-col">
-                <label class="consulta-label">
-                    <i class="fa-solid fa-box"></i> 2. PRODUCTO
+                <label class="consulta-label" style="justify-content: space-between;">
+                    <span><i class="fa-solid fa-box"></i> 2. MEDIDA / PRODUCTO</span>
+                    <span id="cbCuenta" class="cb-cuenta"></span>
                 </label>
-                <select id="selectProducto" class="consulta-select" disabled onchange="cargarPiezas(this.value)">
-                    <option value="">-- Primero elija familia --</option>
-                </select>
+
+                <div class="cb-filtros">
+                    <div class="cb-filtro cb-mm">
+                        <span>MM</span>
+                        <input type="text" id="cbFiltroMm" disabled placeholder="Filtrar mm (ej. 25, 50)" autocomplete="off">
+                    </div>
+                    <div class="cb-filtro cb-plg">
+                        <span>PLG</span>
+                        <input type="text" id="cbFiltroPlg" disabled placeholder="Filtrar plg (ej. 1, 1 1/2)" autocomplete="off">
+                    </div>
+                </div>
+
+                <div class="cb-wrap" id="cbWrap">
+                    <i class="fa-solid fa-magnifying-glass cb-icono"></i>
+                    <input type="text" id="cbBuscar" class="consulta-select cb-input" disabled autocomplete="off"
+                           placeholder="-- Primero elija familia --">
+                    <button type="button" id="cbLimpiar" class="cb-btn-icono" style="display:none;" title="Limpiar medida">
+                        <i class="fa-solid fa-circle-xmark"></i>
+                    </button>
+                    <button type="button" id="cbToggle" class="cb-btn-icono" title="Mostrar medidas">
+                        <i class="fa-solid fa-chevron-down" id="cbChevron"></i>
+                    </button>
+
+                    <div id="cbLista" class="cb-lista" style="display:none;"></div>
+                </div>
+
+                {{-- Valor real del producto elegido (lo consume realizarConsulta) --}}
+                <input type="hidden" id="selectProducto" value="">
             </div>
 
             <div class="consulta-col">
@@ -358,34 +418,295 @@
     });
 });
 
-function cargarProductos(idFamilia) {
-    const selProd = document.getElementById('selectProducto');
-    const selPieza = document.getElementById('selectPieza');
+// =====================================================================
+// COMBOBOX DE MEDIDAS / PRODUCTO (buscador con filtros MM / PLG y stock)
+// =====================================================================
+const CB = {
+    raw: [],
+    cargando: false,
+    abierto: false,
+    editando: false,   // true mientras el usuario escribe en el buscador
+    idx: 0,
+    seleccionado: null,
+    visibles: []
+};
 
-    if (!idFamilia) {
-        selProd.innerHTML = '<option value="">-- Primero elija familia --</option>';
-        selProd.disabled = true;
-        if (selPieza) {
-            selPieza.innerHTML = '<option value="">-- Todas las piezas --</option>';
-            selPieza.disabled = true;
-        }
+const cbEl = {
+    buscar: () => document.getElementById('cbBuscar'),
+    mm: () => document.getElementById('cbFiltroMm'),
+    plg: () => document.getElementById('cbFiltroPlg'),
+    lista: () => document.getElementById('cbLista'),
+    limpiar: () => document.getElementById('cbLimpiar'),
+    chevron: () => document.getElementById('cbChevron'),
+    cuenta: () => document.getElementById('cbCuenta'),
+    hidden: () => document.getElementById('selectProducto')
+};
+
+function cbNorm(s) {
+    return String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+}
+function cbCompact(s) {
+    return cbNorm(s).replace(/[^a-z0-9]/g, '');
+}
+function cbEsc(s) {
+    return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function cbFormatear(p) {
+    let mm = '';
+    if (p.milimetros && String(p.milimetros) !== '0') {
+        const s = String(p.milimetros).trim();
+        mm = /mm/i.test(s) ? s : s + ' mm';
+    }
+    let plg = '';
+    if (p.pulgadas && String(p.pulgadas) !== '-') {
+        const s = String(p.pulgadas).trim();
+        plg = /plg|pulg/i.test(s) ? s : s + ' plg';
+    }
+    const peso = p.peso_lb_mts && parseFloat(p.peso_lb_mts) > 0 ? Number(p.peso_lb_mts) + ' lb/mts' : '';
+    const partes = [mm, plg, peso].filter(Boolean);
+    const metros = parseFloat(p.metros_disponibles) || 0;
+    return {
+        p,
+        texto: partes.length ? partes.join(' | ') : (p.descripcion || p.codigo || ('Producto #' + p.id_producto)),
+        metros,
+        tieneStock: metros > 0
+    };
+}
+
+function cbFiltrar() {
+    const valMM = cbNorm(cbEl.mm().value);
+    const valPLG = cbNorm(cbEl.plg().value);
+    const cleanMM = valMM.replace(/\s*mm/g, '').trim();
+    const cleanPLG = valPLG.replace(/\s*(plg|pulg|")/g, '').trim();
+    const textoRaw = CB.editando ? cbEl.buscar().value : '';
+    const valCod = cbNorm(textoRaw);
+    const valCodComp = cbCompact(textoRaw);
+
+    const res = CB.raw.filter(p => {
+        const sMM = cbNorm(p.milimetros);
+        const okMM = valMM === '' || sMM.includes(valMM) || (cleanMM !== '' && sMM.includes(cleanMM));
+        const sPLG = cbNorm(p.pulgadas);
+        const okPLG = valPLG === '' || sPLG.includes(valPLG) || (cleanPLG !== '' && sPLG.includes(cleanPLG));
+        const base = `${p.codigo || ''} ${p.descripcion || ''} ${p.milimetros || ''} ${p.pulgadas || ''}`;
+        const okCod = valCod === '' || cbNorm(base).includes(valCod) || (valCodComp.length >= 2 && cbCompact(base).includes(valCodComp));
+        return okMM && okPLG && okCod;
+    }).map(cbFormatear);
+
+    res.sort((a, b) => a.texto.localeCompare(b.texto, 'es', { numeric: true, sensitivity: 'base' }));
+    return res;
+}
+
+function cbRender() {
+    const lista = cbEl.lista();
+    CB.visibles = cbFiltrar();
+    if (CB.idx >= CB.visibles.length) CB.idx = Math.max(0, CB.visibles.length - 1);
+
+    cbEl.cuenta().textContent = CB.raw.length ? `${CB.visibles.length} medida(s) disponible(s)` : '';
+
+    if (!CB.visibles.length) {
+        lista.innerHTML = '<div class="cb-vacio"><i class="fa-solid fa-box-open"></i><br>No se encontraron medidas con los filtros actuales.</div>';
         return;
     }
 
-    selProd.innerHTML = '<option value="">Cargando...</option>';
+    const idSel = cbEl.hidden().value;
+    lista.innerHTML = CB.visibles.map((it, i) => {
+        const clases = ['cb-item'];
+        if (i === CB.idx) clases.push('hl');
+        else if (String(it.p.id_producto) === String(idSel)) clases.push('sel');
+        const badge = it.tieneStock
+            ? `<span class="cb-badge">Stock: ${it.metros.toFixed(2)} m</span>`
+            : `<span class="cb-badge sin">SIN INVENTARIO</span>`;
+        const sub = [it.p.codigo ? 'Cód: ' + cbEsc(it.p.codigo) : '', cbEsc(it.p.descripcion || '')].filter(Boolean).join(' &nbsp; ');
+        return `<button type="button" class="${clases.join(' ')}" data-i="${i}">
+                    <div style="min-width:0; flex:1;">
+                        <div class="cb-item-titulo">${cbEsc(it.texto)}</div>
+                        <div class="cb-item-sub">${sub}</div>
+                    </div>
+                    ${badge}
+                </button>`;
+    }).join('');
+
+    const hl = lista.querySelector('.cb-item.hl');
+    if (hl) hl.scrollIntoView({ block: 'nearest' });
+}
+
+function cbAbrir(mostrarTodos = false) {
+    if (!CB.raw.length || CB.cargando) return;
+    if (mostrarTodos) CB.editando = false;
+    CB.abierto = true;
+    CB.idx = 0;
+    cbEl.lista().style.display = 'block';
+    cbEl.chevron().classList.add('abierto');
+    cbRender();
+}
+
+function cbCerrar() {
+    CB.abierto = false;
+    CB.editando = false;
+    cbEl.lista().style.display = 'none';
+    cbEl.chevron().classList.remove('abierto');
+    // Si hay una medida elegida, mostrar su texto en el buscador
+    const buscar = cbEl.buscar();
+    if (CB.seleccionado) buscar.value = CB.seleccionado.texto;
+}
+
+function cbElegir(it) {
+    if (!it) return;
+    CB.seleccionado = it;
+    cbEl.hidden().value = it.p.id_producto;
+    const buscar = cbEl.buscar();
+    buscar.value = it.texto;
+    buscar.classList.add('cb-seleccionado');
+    cbEl.limpiar().style.display = 'block';
+    cbCerrar();
+    cargarPiezas(String(it.p.id_producto));
+}
+
+function cbLimpiarProducto() {
+    CB.seleccionado = null;
+    CB.editando = false;
+    cbEl.hidden().value = '';
+    const buscar = cbEl.buscar();
+    buscar.value = '';
+    buscar.classList.remove('cb-seleccionado');
+    cbEl.mm().value = '';
+    cbEl.plg().value = '';
+    cbEl.limpiar().style.display = 'none';
+    cargarPiezas('');
+    if (CB.raw.length) cbAbrir(true);
+}
+
+function cbReset(textoPlaceholder, habilitar) {
+    CB.raw = [];
+    CB.seleccionado = null;
+    CB.editando = false;
+    CB.abierto = false;
+    cbEl.hidden().value = '';
+    const buscar = cbEl.buscar();
+    buscar.value = '';
+    buscar.classList.remove('cb-seleccionado');
+    buscar.disabled = !habilitar;
+    buscar.placeholder = textoPlaceholder;
+    cbEl.mm().value = '';
+    cbEl.plg().value = '';
+    cbEl.mm().disabled = !habilitar;
+    cbEl.plg().disabled = !habilitar;
+    cbEl.limpiar().style.display = 'none';
+    cbEl.lista().style.display = 'none';
+    cbEl.chevron().classList.remove('abierto');
+    cbEl.cuenta().textContent = '';
+}
+
+function cbInicializar() {
+    const buscar = cbEl.buscar();
+    if (!buscar || buscar.dataset.init) return;
+    buscar.dataset.init = '1';
+
+    buscar.addEventListener('focus', () => cbAbrir());
+    buscar.addEventListener('click', () => { if (!CB.abierto) cbAbrir(); });
+    buscar.addEventListener('input', () => {
+        // Al escribir se invalida la selección previa y se busca en vivo
+        if (CB.seleccionado) {
+            CB.seleccionado = null;
+            cbEl.hidden().value = '';
+            buscar.classList.remove('cb-seleccionado');
+            cargarPiezas('');
+        }
+        CB.editando = true;
+        cbEl.limpiar().style.display = buscar.value ? 'block' : 'none';
+        if (!CB.abierto) cbAbrir(); else { CB.idx = 0; cbRender(); }
+    });
+    buscar.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            if (!CB.abierto) cbAbrir(); else { CB.idx = Math.min(CB.idx + 1, CB.visibles.length - 1); cbRender(); }
+        } else if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            CB.idx = Math.max(CB.idx - 1, 0); cbRender();
+        } else if (e.key === 'Enter') {
+            e.preventDefault();
+            if (CB.abierto && CB.visibles[CB.idx]) cbElegir(CB.visibles[CB.idx]);
+        } else if (e.key === 'Escape') {
+            e.preventDefault();
+            cbCerrar();
+        }
+    });
+
+    [cbEl.mm(), cbEl.plg()].forEach(inp => {
+        inp.addEventListener('focus', () => cbAbrir());
+        inp.addEventListener('input', () => { if (!CB.abierto) cbAbrir(); else { CB.idx = 0; cbRender(); } });
+        inp.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') { e.preventDefault(); if (CB.visibles[CB.idx]) cbElegir(CB.visibles[CB.idx]); }
+            else if (e.key === 'ArrowDown') { e.preventDefault(); CB.idx = Math.min(CB.idx + 1, CB.visibles.length - 1); cbRender(); }
+            else if (e.key === 'ArrowUp') { e.preventDefault(); CB.idx = Math.max(CB.idx - 1, 0); cbRender(); }
+            else if (e.key === 'Escape') { cbCerrar(); }
+        });
+    });
+
+    cbEl.lista().addEventListener('mousedown', (e) => {
+        const btn = e.target.closest('.cb-item');
+        if (!btn) return;
+        e.preventDefault();
+        cbElegir(CB.visibles[parseInt(btn.dataset.i, 10)]);
+    });
+    cbEl.lista().addEventListener('mousemove', (e) => {
+        const btn = e.target.closest('.cb-item');
+        if (!btn) return;
+        const i = parseInt(btn.dataset.i, 10);
+        if (i !== CB.idx) {
+            CB.idx = i;
+            cbEl.lista().querySelectorAll('.cb-item').forEach((el, k) => {
+                el.classList.toggle('hl', k === i);
+            });
+        }
+    });
+
+    document.getElementById('cbToggle').addEventListener('click', () => {
+        if (buscar.disabled) return;
+        CB.abierto ? cbCerrar() : cbAbrir(true);
+    });
+    cbEl.limpiar().addEventListener('click', cbLimpiarProducto);
+
+    document.addEventListener('click', (e) => {
+        if (CB.abierto && !e.target.closest('#cbWrap') && !e.target.closest('.cb-filtros')) cbCerrar();
+    });
+}
+
+document.addEventListener('DOMContentLoaded', cbInicializar);
+
+function cargarProductos(idFamilia) {
+    cbInicializar();
+    const selPieza = document.getElementById('selectPieza');
+
+    if (selPieza) {
+        selPieza.innerHTML = '<option value="">-- Todas las piezas --</option>';
+        selPieza.disabled = true;
+    }
+
+    if (!idFamilia) {
+        cbReset('-- Primero elija familia --', false);
+        return;
+    }
+
+    cbReset('Cargando medidas...', false);
+    CB.cargando = true;
 
     fetch("{{ route('inventario.productos.familia', ['id_familia' => ':id']) }}".replace(':id', idFamilia))
         .then(res => res.json())
         .then(data => {
-            selProd.innerHTML = '<option value="">-- Seleccione Producto --</option>';
-            data.forEach(p => {
-                const mm = p.milimetros ? p.milimetros + 'mm' : '';
-                const plg = p.pulgadas ? p.pulgadas + '"' : '';
-                const texto = `${p.descripcion} (${mm} / ${plg})`; // Agregamos medidas aquí
-
-                selProd.innerHTML += `<option value="${p.id_producto}">${texto}</option>`;
-            });
-            selProd.disabled = false;
+            CB.cargando = false;
+            CB.raw = Array.isArray(data) ? data : [];
+            const buscar = cbEl.buscar();
+            buscar.disabled = false;
+            cbEl.mm().disabled = false;
+            cbEl.plg().disabled = false;
+            buscar.placeholder = 'Buscar y seleccionar medida, código o descripción...';
+            cbEl.cuenta().textContent = `${CB.raw.length} medida(s) disponible(s)`;
+        })
+        .catch(() => {
+            CB.cargando = false;
+            cbReset('Error al cargar medidas', false);
         });
 }
 
@@ -422,6 +743,7 @@ function limpiarFiltrosConsulta() {
     document.getElementById('selectFamilia').value = '';
     cargarProductos('');
 }
+
 
 // FUNCIÓN B: El botón CONSULTAR (Muestra el resumen)
 function realizarConsulta() {

@@ -13,11 +13,30 @@ class InventarioProductoController extends Controller
     // 1. MÉTODO PARA EL SELECTOR 2 (FILTRAR PRODUCTOS POR FAMILIA)
     public function productosPorFamilia($id_familia)
     {
-        $productos = DB::table('productos')
-            ->where('id_familia', $id_familia)
-            ->where('id_empresa', session('idEmpresa')) // 🔐 Blindaje Empresa
+        $idEmpresa = session('idEmpresa');
+
+        // Stock real en metros calculado desde las piezas activas (igual que el resumen de consulta)
+        $stockPiezas = DB::table('piezas')
+            ->select('id_producto', DB::raw('SUM(cantidad_metros_actual) as metros_disponibles'))
+            ->where('id_empresa', $idEmpresa)
             ->where('eliminado', 0)
-            ->select('id_producto', 'descripcion', 'milimetros', 'pulgadas')
+            ->groupBy('id_producto');
+
+        $productos = DB::table('productos as p')
+            ->leftJoinSub($stockPiezas, 's', 's.id_producto', '=', 'p.id_producto')
+            ->where('p.id_familia', $id_familia)
+            ->where('p.id_empresa', $idEmpresa) // 🔐 Blindaje Empresa
+            ->where('p.eliminado', 0)
+            ->select(
+                'p.id_producto',
+                'p.codigo',
+                'p.descripcion',
+                'p.milimetros',
+                'p.pulgadas',
+                'p.peso_lb_mts',
+                DB::raw('IFNULL(s.metros_disponibles, 0) as metros_disponibles')
+            )
+            ->orderBy('p.descripcion')
             ->get();
 
         return response()->json($productos);
