@@ -133,6 +133,202 @@
     color: white;
     font-size: 13px;
 }
+
+/* ===== COMBOBOX ESTILO CRM (solo capa de búsqueda) ===== */
+.od-cb-box,
+.od-cb-box *,
+.od-cb-box *::before,
+.od-cb-box *::after {
+    box-sizing: border-box !important;
+}
+.od-cb-lbl {
+    display: flex !important;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-bottom: 6px !important;
+}
+.od-cb-cuenta {
+    font-size: 11px;
+    color: #94a3b8;
+    font-weight: 400;
+    font-family: monospace;
+    white-space: nowrap;
+}
+.od-cb-filtros {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 8px;
+    margin-bottom: 8px;
+    min-width: 0;
+}
+.od-cb-filtro {
+    position: relative;
+    min-width: 0;
+}
+.od-cb-filtro span {
+    position: absolute;
+    left: 10px;
+    top: 0;
+    bottom: 0;
+    display: flex;
+    align-items: center;
+    font-size: 10px;
+    font-weight: 700;
+    pointer-events: none;
+    z-index: 1;
+}
+.od-cb-mm span { color: #34d399; }
+.od-cb-plg span { color: #fbbf24; }
+.od-cb-filtro input {
+    width: 100%;
+    min-width: 0;
+    height: 34px;
+    background: #0f172a !important;
+    border-radius: 8px !important;
+    color: #f8fafc !important;
+    font-size: 12px;
+    outline: none;
+    padding: 4px 8px 4px 36px !important;
+}
+.od-cb-mm input { border: 1px solid #059669 !important; }
+.od-cb-plg input { border: 1px solid #d97706 !important; }
+.od-cb-filtro input:disabled {
+    background: #1e293b !important;
+    border-color: #334155 !important;
+    cursor: not-allowed;
+    color: #64748b !important;
+}
+.od-cb-wrap {
+    position: relative;
+    width: 100%;
+    min-width: 0;
+}
+.od-cb-icono {
+    position: absolute;
+    left: 12px;
+    top: 0;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    font-size: 12px;
+    color: #64748b;
+    pointer-events: none;
+    z-index: 1;
+}
+.od-cb-input {
+    width: 100% !important;
+    min-width: 0 !important;
+    height: 40px !important;
+    padding: 8px 58px 8px 32px !important;
+    background: #0f172a !important;
+    border: 1px solid #475569 !important;
+    border-radius: 8px !important;
+    color: #f8fafc !important;
+    font-size: 13px !important;
+    outline: none;
+    cursor: text;
+    transition: border-color .2s, box-shadow .2s;
+}
+.od-cb-input:focus {
+    border-color: #38bdf8 !important;
+    box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.25) !important;
+}
+.od-cb-input:disabled {
+    background: #1e293b !important;
+    border-color: #334155 !important;
+    color: #64748b !important;
+    cursor: not-allowed;
+}
+.od-cb-input.od-cb-sel {
+    border-color: #38bdf8 !important;
+    font-weight: 700;
+}
+.od-cb-btn {
+    position: absolute;
+    top: 0;
+    height: 40px;
+    width: 26px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent !important;
+    border: none !important;
+    color: #94a3b8;
+    cursor: pointer;
+    padding: 0 !important;
+    z-index: 2;
+}
+.od-cb-btn:hover { color: #f8fafc; }
+.od-cb-limpiar { right: 30px; }
+.od-cb-toggle { right: 4px; }
+.od-cb-chevron { font-size: 12px; transition: transform .15s; }
+.od-cb-chevron.abierto { transform: rotate(180deg); color: #38bdf8; }
+.od-cb-lista {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 44px;
+    background: #fff;
+    border: 1px solid #cbd5e1;
+    border-radius: 12px;
+    box-shadow: 0 18px 40px rgba(0, 0, 0, .45);
+    z-index: 1050;
+    max-height: 280px;
+    overflow-y: auto;
+    min-width: 100%;
+}
+.od-cb-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    text-align: left;
+    padding: 9px 14px;
+    background: #fff !important;
+    border: none !important;
+    border-bottom: 1px solid #f1f5f9 !important;
+    cursor: pointer;
+    color: #1e293b !important;
+    border-radius: 0 !important;
+}
+.od-cb-item.sel { background: #eff6ff !important; }
+.od-cb-item.hl { background: #2563eb !important; color: #fff !important; }
+.od-cb-item-titulo { font-size: 12.5px; font-weight: 700; }
+.od-cb-item-sub { font-size: 11px; margin-top: 2px; color: #64748b; }
+.od-cb-item.hl .od-cb-item-sub { color: #dbeafe; }
+.od-cb-code-pill {
+    font-family: monospace;
+    font-size: 10px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: #f1f5f9;
+    color: #475569;
+    margin-left: 6px;
+}
+.od-cb-item.hl .od-cb-code-pill { background: rgba(255,255,255,.22); color: #fff; }
+.od-cb-badge {
+    flex-shrink: 0;
+    padding: 2px 9px;
+    border-radius: 999px;
+    font-size: 10px;
+    font-weight: 700;
+    font-family: monospace;
+    background: #d1fae5;
+    color: #065f46;
+    border: 1px solid #a7f3d0;
+    white-space: nowrap;
+}
+.od-cb-badge.sin {
+    background: #ffe4e6;
+    color: #be123c;
+    border-color: #fecdd3;
+    font-family: Arial, sans-serif;
+}
+.od-cb-item.hl .od-cb-badge { background: #34d399; color: #022c22; border-color: #34d399; }
+.od-cb-item.hl .od-cb-badge.sin { background: #f43f5e; color: #fff; border-color: #f43f5e; }
+.od-cb-vacio { padding: 16px; text-align: center; font-size: 12px; color: #64748b; }
 </style>
 
 {{-- CONTENEDOR PARA ALERTAS JAVASCRIPT --}}
@@ -213,13 +409,32 @@
 
     <h4>Detalle</h4>
 
-    <div style="display:flex; gap:12px;">
-        <div class="form-group" style="flex:1;">
-            <label>Calidad</label>
-            <select id="familia">
+    <div style="display:flex; gap:16px; align-items:flex-start; flex-wrap:wrap;">
+        <div class="form-group od-cb-box" style="flex:1; min-width:260px;">
+            <label class="od-cb-lbl">
+                <span>Calidad</span>
+                <span id="dfCuenta" class="od-cb-cuenta">{{ count($familias) }} calidad(es)</span>
+            </label>
+
+            {{-- Combobox visual estilo CRM para Calidad --}}
+            <div class="od-cb-wrap" id="dfWrap">
+                <i class="fa-solid fa-magnifying-glass od-cb-icono"></i>
+                <input type="text" id="dfBuscar" class="od-cb-input" autocomplete="off"
+                       placeholder="Buscar calidad (ej. K-500, 4140, 1045, Inox)...">
+                <button type="button" id="dfLimpiar" class="od-cb-btn od-cb-limpiar" style="display:none;" title="Limpiar calidad">
+                    <i class="fa-solid fa-circle-xmark"></i>
+                </button>
+                <button type="button" id="dfToggle" class="od-cb-btn od-cb-toggle" title="Mostrar calidades">
+                    <i class="fa-solid fa-chevron-down od-cb-chevron" id="dfChevron"></i>
+                </button>
+                <div id="dfLista" class="od-cb-lista" style="display:none;"></div>
+            </div>
+
+            {{-- Select original intacto (guarda valor y data-* que usa la lógica interna) --}}
+            <select id="familia" style="display:none;">
                 <option value="">Seleccione Calidad</option>
                 @foreach($familias as $f)
-                    <option value="{{ $f->id_familia }}" 
+                    <option value="{{ $f->id_familia }}"
                             data-codigo="{{ $f->codigo ?? '' }}"
                             data-ubicacion="{{ $f->ubicacion }}"
                             data-preciolista="{{ $f->precio_lista ?? 0 }}"
@@ -246,26 +461,48 @@
             </div>
         </div>
 
-        <div class="form-group" style="flex:1;">
-            <label>1. Producto</label>
-            {{-- BUSCADORES POR MEDIDA Y CODIGO --}}
-            <div style="display:flex; flex-direction:column; gap:5px; margin-bottom:5px;">
-                <input type="text" id="buscar_codigo" placeholder="-- Escribe para buscar producto por código o nombre --"
-                    style="width:100%; font-size:12px; padding:6px; background:#1f2a3a; border:1px solid #4a5568; color:#fff;">
-                
-                <div style="display:flex; gap:5px;">
-                    <input type="text" id="buscar_mm" placeholder="Busca mm"
-                        style="flex:1; font-size:12px; padding:4px; background:#1f2a3a; border:1px solid #4a5568; color:#4ade80;">
-                    <input type="text" id="buscar_plg" placeholder="Busca plg"
-                        style="flex:1; font-size:12px; padding:4px; background:#1f2a3a; border:1px solid #4a5568; color:#ffc107;">
+        <div class="form-group od-cb-box" style="flex:1.25; min-width:300px;">
+            <label class="od-cb-lbl">
+                <span>1. Producto</span>
+                <span id="dpCuenta" class="od-cb-cuenta"></span>
+            </label>
+
+            {{-- Filtros rápidos MM / PLG estilo CRM --}}
+            <div class="od-cb-filtros">
+                <div class="od-cb-filtro od-cb-mm">
+                    <span>MM</span>
+                    <input type="text" id="dpFiltroMm" disabled placeholder="Filtrar mm (ej. 25, 50)" autocomplete="off">
+                </div>
+                <div class="od-cb-filtro od-cb-plg">
+                    <span>PLG</span>
+                    <input type="text" id="dpFiltroPlg" disabled placeholder="Filtrar plg (ej. 1, 1 1/2)" autocomplete="off">
                 </div>
             </div>
-            <select id="producto" disabled style="width:100%;"></select>
-            
+
+            {{-- Combobox visual estilo CRM para Producto / Medida --}}
+            <div class="od-cb-wrap" id="dpWrap">
+                <i class="fa-solid fa-magnifying-glass od-cb-icono"></i>
+                <input type="text" id="dpBuscar" class="od-cb-input" disabled autocomplete="off"
+                       placeholder="-- Primero elija calidad --">
+                <button type="button" id="dpLimpiar" class="od-cb-btn od-cb-limpiar" style="display:none;" title="Limpiar medida">
+                    <i class="fa-solid fa-circle-xmark"></i>
+                </button>
+                <button type="button" id="dpToggle" class="od-cb-btn od-cb-toggle" title="Mostrar medidas">
+                    <i class="fa-solid fa-chevron-down od-cb-chevron" id="dpChevron"></i>
+                </button>
+                <div id="dpLista" class="od-cb-lista" style="display:none;"></div>
+            </div>
+
+            {{-- Inputs ocultos para compatibilidad total con funciones internas existentes --}}
+            <input type="hidden" id="buscar_codigo" value="">
+            <input type="hidden" id="buscar_mm" value="">
+            <input type="hidden" id="buscar_plg" value="">
+            <select id="producto" disabled style="display:none;"></select>
+
             <div style="margin-top: 10px;">
                 <label style="display:block; margin-bottom:5px; color: #ffffff; font-weight: 600; font-size: 13px;">Escriba medida solicitada por cliente</label>
                 <input type="text" id="medida_solicitada" placeholder="..." maxlength="200"
-                       style="width:100%; background-color: #1f2a3a; color: #ffffff; padding: 6px; border: 1px solid #4a5568; border-radius: 4px;">
+                       style="width:100%; background-color: #1f2a3a; color: #ffffff; padding: 8px; border: 1px solid #4a5568; border-radius: 6px;">
             </div>
         </div>
     </div>
@@ -515,18 +752,11 @@ function formatoOpcionProducto(option) {
 }
 
 function actualizarSelect2Producto() {
-    const $sel = $('#producto');
-    if ($sel.hasClass('select2-hidden-accessible')) {
-        $sel.select2('destroy');
+    // Select2 reemplazado por el combobox visual estilo CRM (#dpWrap).
+    // Mantenemos el <select id="producto"> intacto para toda la lógica interna.
+    if (typeof window.odRefrescarComboboxProductos === 'function') {
+        window.odRefrescarComboboxProductos();
     }
-    $sel.select2({
-        width: '100%',
-        templateResult: formatoOpcionProducto,
-        templateSelection: formatoOpcionProducto,
-        language: {
-            noResults: function() { return 'No se encontraron productos'; }
-        }
-    });
 }
 
 // FUNCIÓN PARA FILTRAR Y DIBUJAR LOS PRODUCTOS (orden natural alfabético/numérico)
@@ -1103,6 +1333,359 @@ $(document).ready(function() {
     });
     actualizarSelect2Producto();
 });
+</script>
+
+<script>
+// =====================================================================
+// CAPA VISUAL DE BÚSQUEDA ESTILO CRM (no modifica la lógica interna)
+// Sincroniza directamente con <select id="familia"> y <select id="producto">
+// =====================================================================
+(function() {
+    function norm(s) {
+        return String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+    }
+    function compact(s) {
+        return norm(s).replace(/[^a-z0-9]/g, '');
+    }
+    function esc(s) {
+        return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+
+    document.addEventListener('DOMContentLoaded', function() {
+        const famSel = document.getElementById('familia');
+        const prodSel = document.getElementById('producto');
+        if (!famSel || !prodSel) return;
+
+        // ---------- 1. COMBOBOX CALIDAD (#dfWrap) ----------
+        const df = {
+            raw: [], abierto: false, editando: false, idx: 0, sel: null, visibles: [],
+            buscar: document.getElementById('dfBuscar'),
+            lista: document.getElementById('dfLista'),
+            limpiar: document.getElementById('dfLimpiar'),
+            toggle: document.getElementById('dfToggle'),
+            chevron: document.getElementById('dfChevron'),
+            cuenta: document.getElementById('dfCuenta')
+        };
+
+        // Leer opciones directamente desde el <select id="familia"> original
+        for (let i = 1; i < famSel.options.length; i++) {
+            const opt = famSel.options[i];
+            df.raw.push({
+                id: opt.value,
+                nombre: opt.text.trim(),
+                codigo: opt.getAttribute('data-codigo') || '',
+                ubicacion: opt.getAttribute('data-ubicacion') || '',
+                precioLista: parseFloat(opt.getAttribute('data-preciolista')) || 0
+            });
+        }
+
+        function dfFiltrar() {
+            const rawTxt = df.editando ? df.buscar.value : '';
+            const q = norm(rawTxt), qc = compact(rawTxt);
+            const res = df.raw.filter(f => {
+                if (!q) return true;
+                const base = `${f.nombre} ${f.codigo}`;
+                return norm(base).includes(q) || (qc.length >= 2 && compact(base).includes(qc));
+            });
+            res.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { numeric: true, sensitivity: 'base' }));
+            return res;
+        }
+
+        function dfRender() {
+            df.visibles = dfFiltrar();
+            if (df.idx >= df.visibles.length) df.idx = Math.max(0, df.visibles.length - 1);
+            df.cuenta.textContent = `${df.visibles.length} calidad(es)`;
+
+            if (!df.visibles.length) {
+                df.lista.innerHTML = `<div class="od-cb-vacio"><i class="fa-solid fa-magnifying-glass-minus"></i><br>No se encontró calidad con "<strong>${esc(df.buscar.value)}</strong>".</div>`;
+                return;
+            }
+            df.lista.innerHTML = df.visibles.map((f, i) => {
+                const cls = ['od-cb-item'];
+                if (i === df.idx) cls.push('hl');
+                else if (String(f.id) === String(famSel.value)) cls.push('sel');
+                const cod = (f.codigo && f.codigo !== f.nombre) ? `<span class="od-cb-code-pill">${esc(f.codigo)}</span>` : '';
+                const precioBadge = f.precioLista > 0
+                    ? `<span class="od-cb-badge">$${f.precioLista.toFixed(2)}/lb</span>`
+                    : `<span class="od-cb-badge sin">S/PRECIO</span>`;
+                const sub = f.ubicacion ? `<div class="od-cb-item-sub">${esc(f.ubicacion)}</div>` : '';
+                return `<button type="button" class="${cls.join(' ')}" data-i="${i}">
+                            <div style="min-width:0; flex:1;">
+                                <div class="od-cb-item-titulo">${esc(f.nombre)}${cod}</div>${sub}
+                            </div>${precioBadge}
+                        </button>`;
+            }).join('');
+            const hl = df.lista.querySelector('.od-cb-item.hl');
+            if (hl) hl.scrollIntoView({ block: 'nearest' });
+        }
+
+        function dfAbrir(todos = false) {
+            if (todos) df.editando = false;
+            df.abierto = true; df.idx = 0;
+            df.lista.style.display = 'block';
+            df.chevron.classList.add('abierto');
+            dfRender();
+        }
+        function dfCerrar() {
+            df.abierto = false; df.editando = false;
+            df.lista.style.display = 'none';
+            df.chevron.classList.remove('abierto');
+            if (df.sel) df.buscar.value = df.sel.nombre;
+        }
+        function dfElegir(f) {
+            if (!f) return;
+            df.sel = f;
+            df.buscar.value = f.nombre;
+            df.buscar.classList.add('od-cb-sel');
+            df.limpiar.style.display = 'flex';
+            dfCerrar();
+            famSel.value = f.id;
+            famSel.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+
+        df.buscar.addEventListener('focus', () => dfAbrir());
+        df.buscar.addEventListener('click', () => { if (!df.abierto) dfAbrir(); });
+        df.buscar.addEventListener('input', () => {
+            if (df.sel) {
+                df.sel = null;
+                df.buscar.classList.remove('od-cb-sel');
+                famSel.value = '';
+                famSel.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+            df.editando = true;
+            df.limpiar.style.display = df.buscar.value ? 'flex' : 'none';
+            if (!df.abierto) dfAbrir(); else { df.idx = 0; dfRender(); }
+        });
+        df.buscar.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowDown') { e.preventDefault(); if (!df.abierto) dfAbrir(); else { df.idx = Math.min(df.idx + 1, df.visibles.length - 1); dfRender(); } }
+            else if (e.key === 'ArrowUp') { e.preventDefault(); df.idx = Math.max(df.idx - 1, 0); dfRender(); }
+            else if (e.key === 'Enter') { if (df.abierto && df.visibles[df.idx]) { e.preventDefault(); dfElegir(df.visibles[df.idx]); } }
+            else if (e.key === 'Escape') { e.preventDefault(); dfCerrar(); }
+        });
+        df.lista.addEventListener('mousedown', (e) => {
+            const btn = e.target.closest('.od-cb-item'); if (!btn) return;
+            e.preventDefault(); dfElegir(df.visibles[parseInt(btn.dataset.i, 10)]);
+        });
+        df.lista.addEventListener('mousemove', (e) => {
+            const btn = e.target.closest('.od-cb-item'); if (!btn) return;
+            const i = parseInt(btn.dataset.i, 10);
+            if (i !== df.idx) { df.idx = i; df.lista.querySelectorAll('.od-cb-item').forEach((el, k) => el.classList.toggle('hl', k === i)); }
+        });
+        df.toggle.addEventListener('click', () => (df.abierto ? dfCerrar() : dfAbrir(true)));
+        df.limpiar.addEventListener('click', () => {
+            df.sel = null; df.editando = false; df.buscar.value = '';
+            df.buscar.classList.remove('od-cb-sel'); df.limpiar.style.display = 'none';
+            famSel.value = '';
+            famSel.dispatchEvent(new Event('change', { bubbles: true }));
+            dfAbrir(true); df.buscar.focus();
+        });
+
+        // ---------- 2. COMBOBOX PRODUCTO / MEDIDA (#dpWrap) ----------
+        const dp = {
+            abierto: false, editando: false, idx: 0, sel: null, visibles: [],
+            buscar: document.getElementById('dpBuscar'),
+            mm: document.getElementById('dpFiltroMm'),
+            plg: document.getElementById('dpFiltroPlg'),
+            lista: document.getElementById('dpLista'),
+            limpiar: document.getElementById('dpLimpiar'),
+            toggle: document.getElementById('dpToggle'),
+            chevron: document.getElementById('dpChevron'),
+            cuenta: document.getElementById('dpCuenta')
+        };
+
+        function dpFormatear(p) {
+            let mm = '';
+            if (p.milimetros && String(p.milimetros) !== '0') {
+                const s = String(p.milimetros).trim();
+                mm = /mm/i.test(s) ? s : (s + ' mm');
+            }
+            let plg = '';
+            if (p.pulgadas && String(p.pulgadas) !== '-') {
+                const s = String(p.pulgadas).trim();
+                plg = /plg|pulg/i.test(s) ? s : (s + ' plg');
+            }
+            const peso = p.peso_lb_mts && parseFloat(p.peso_lb_mts) > 0 ? Number(p.peso_lb_mts) + ' lb/mts' : '';
+            const partes = [mm, plg, peso].filter(Boolean);
+            const texto = partes.length ? partes.join(' | ') : (p.descripcion || p.codigo || '');
+            const metrosLotes = parseFloat(p.metros_disponibles) || 0;
+            const stockMetros = parseFloat(p.stock_metros) || 0;
+            const stockActual = parseInt(p.stock_actual) || 0;
+            const metrosReales = metrosLotes > 0 ? metrosLotes : stockMetros;
+            const tieneStock = (metrosLotes > 0 || stockMetros > 0 || stockActual > 0);
+            return { p, texto, metrosReales, tieneStock };
+        }
+
+        function dpFiltrar() {
+            const listaBase = Array.isArray(window.productosLocal) ? window.productosLocal : (typeof productosLocal !== 'undefined' && Array.isArray(productosLocal) ? productosLocal : []);
+            const valMM = norm(dp.mm.value), valPLG = norm(dp.plg.value);
+            const cleanMM = valMM.replace(/\s*mm/g, '').trim();
+            const cleanPLG = valPLG.replace(/\s*(plg|pulg|")/g, '').trim();
+            const rawTxt = dp.editando ? dp.buscar.value : '';
+            const q = norm(rawTxt), qc = compact(rawTxt);
+
+            const res = listaBase.filter(p => {
+                const sMM = norm(p.milimetros);
+                const okMM = valMM === '' || sMM.includes(valMM) || (cleanMM !== '' && sMM.includes(cleanMM));
+                const sPLG = norm(p.pulgadas);
+                const okPLG = valPLG === '' || sPLG.includes(valPLG) || (cleanPLG !== '' && sPLG.includes(cleanPLG));
+                const base = `${p.codigo || ''} ${p.descripcion || ''} ${p.milimetros || ''} ${p.pulgadas || ''}`;
+                const okQ = q === '' || norm(base).includes(q) || (qc.length >= 2 && compact(base).includes(qc));
+                return okMM && okPLG && okQ;
+            }).map(dpFormatear);
+
+            res.sort((a, b) => a.texto.localeCompare(b.texto, 'es', { numeric: true, sensitivity: 'base' }));
+            return res;
+        }
+
+        function dpRender() {
+            dp.visibles = dpFiltrar();
+            if (dp.idx >= dp.visibles.length) dp.idx = Math.max(0, dp.visibles.length - 1);
+            const totalBase = (typeof productosLocal !== 'undefined' && Array.isArray(productosLocal)) ? productosLocal.length : 0;
+            dp.cuenta.textContent = totalBase ? `${dp.visibles.length} medida(s) disponible(s)` : '';
+
+            if (!dp.visibles.length) {
+                dp.lista.innerHTML = '<div class="od-cb-vacio"><i class="fa-solid fa-box-open"></i><br>No se encontraron medidas con los filtros actuales.</div>';
+                return;
+            }
+            dp.lista.innerHTML = dp.visibles.map((it, i) => {
+                const cls = ['od-cb-item'];
+                if (i === dp.idx) cls.push('hl');
+                else if (String(it.p.id_producto) === String(prodSel.value)) cls.push('sel');
+                const badge = it.tieneStock
+                    ? `<span class="od-cb-badge">Stock: ${it.metrosReales.toFixed(2)} m</span>`
+                    : `<span class="od-cb-badge sin">SIN INVENTARIO</span>`;
+                const sub = [it.p.codigo ? 'Cód: ' + esc(it.p.codigo) : '', esc(it.p.descripcion || '')].filter(Boolean).join(' &nbsp; ');
+                return `<button type="button" class="${cls.join(' ')}" data-i="${i}">
+                            <div style="min-width:0; flex:1;">
+                                <div class="od-cb-item-titulo">${esc(it.texto)}</div>
+                                <div class="od-cb-item-sub">${sub}</div>
+                            </div>${badge}
+                        </button>`;
+            }).join('');
+            const hl = dp.lista.querySelector('.od-cb-item.hl');
+            if (hl) hl.scrollIntoView({ block: 'nearest' });
+        }
+
+        function dpAbrir(todos = false) {
+            if (dp.buscar.disabled) return;
+            if (todos) dp.editando = false;
+            dp.abierto = true; dp.idx = 0;
+            dp.lista.style.display = 'block';
+            dp.chevron.classList.add('abierto');
+            dpRender();
+        }
+        function dpCerrar() {
+            dp.abierto = false; dp.editando = false;
+            dp.lista.style.display = 'none';
+            dp.chevron.classList.remove('abierto');
+            if (dp.sel) dp.buscar.value = dp.sel.texto;
+        }
+        function dpElegir(it) {
+            if (!it) return;
+            dp.sel = it;
+            dp.buscar.value = it.texto;
+            dp.buscar.classList.add('od-cb-sel');
+            dp.limpiar.style.display = 'flex';
+            dpCerrar();
+            // Dispara exactamente la lógica interna existente de Orden de Despacho
+            prodSel.value = it.p.id_producto;
+            $(prodSel).trigger('change');
+        }
+
+        window.odRefrescarComboboxProductos = function() {
+            const listaBase = (typeof productosLocal !== 'undefined' && Array.isArray(productosLocal)) ? productosLocal : [];
+            const famVal = famSel.value;
+            const cargando = prodSel.disabled && famVal !== '';
+
+            if (!famVal) {
+                dp.sel = null; dp.editando = false; dp.abierto = false;
+                dp.buscar.value = ''; dp.buscar.classList.remove('od-cb-sel');
+                dp.buscar.disabled = true; dp.buscar.placeholder = '-- Primero elija calidad --';
+                dp.mm.value = ''; dp.plg.value = ''; dp.mm.disabled = true; dp.plg.disabled = true;
+                dp.limpiar.style.display = 'none'; dp.lista.style.display = 'none';
+                dp.chevron.classList.remove('abierto'); dp.cuenta.textContent = '';
+                return;
+            }
+            if (cargando) {
+                dp.sel = null; dp.buscar.value = ''; dp.buscar.classList.remove('od-cb-sel');
+                dp.buscar.disabled = true; dp.buscar.placeholder = 'Cargando medidas...';
+                dp.mm.disabled = true; dp.plg.disabled = true;
+                dp.limpiar.style.display = 'none'; dp.lista.style.display = 'none';
+                dp.cuenta.textContent = '';
+                return;
+            }
+
+            dp.buscar.disabled = false;
+            dp.mm.disabled = false;
+            dp.plg.disabled = false;
+            dp.buscar.placeholder = 'Buscar y seleccionar medida, código o descripción...';
+            dp.cuenta.textContent = `${listaBase.length} medida(s) disponible(s)`;
+            if (!prodSel.value) {
+                dp.sel = null;
+                dp.buscar.classList.remove('od-cb-sel');
+                if (!dp.editando) dp.buscar.value = '';
+                dp.limpiar.style.display = dp.buscar.value ? 'flex' : 'none';
+            }
+            if (dp.abierto) dpRender();
+        };
+
+        dp.buscar.addEventListener('focus', () => dpAbrir());
+        dp.buscar.addEventListener('click', () => { if (!dp.abierto) dpAbrir(); });
+        dp.buscar.addEventListener('input', () => {
+            if (dp.sel) {
+                dp.sel = null;
+                dp.buscar.classList.remove('od-cb-sel');
+                prodSel.value = '';
+                $(prodSel).trigger('change');
+            }
+            dp.editando = true;
+            dp.limpiar.style.display = dp.buscar.value ? 'flex' : 'none';
+            if (!dp.abierto) dpAbrir(); else { dp.idx = 0; dpRender(); }
+        });
+        dp.buscar.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowDown') { e.preventDefault(); if (!dp.abierto) dpAbrir(); else { dp.idx = Math.min(dp.idx + 1, dp.visibles.length - 1); dpRender(); } }
+            else if (e.key === 'ArrowUp') { e.preventDefault(); dp.idx = Math.max(dp.idx - 1, 0); dpRender(); }
+            else if (e.key === 'Enter') { if (dp.abierto && dp.visibles[dp.idx]) { e.preventDefault(); dpElegir(dp.visibles[dp.idx]); } }
+            else if (e.key === 'Escape') { e.preventDefault(); dpCerrar(); }
+        });
+        [dp.mm, dp.plg].forEach(inp => {
+            inp.addEventListener('focus', () => dpAbrir());
+            inp.addEventListener('input', () => { if (!dp.abierto) dpAbrir(); else { dp.idx = 0; dpRender(); } });
+            inp.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') { if (dp.visibles[dp.idx]) { e.preventDefault(); dpElegir(dp.visibles[dp.idx]); } }
+                else if (e.key === 'ArrowDown') { e.preventDefault(); dp.idx = Math.min(dp.idx + 1, dp.visibles.length - 1); dpRender(); }
+                else if (e.key === 'ArrowUp') { e.preventDefault(); dp.idx = Math.max(dp.idx - 1, 0); dpRender(); }
+                else if (e.key === 'Escape') { dpCerrar(); }
+            });
+        });
+        dp.lista.addEventListener('mousedown', (e) => {
+            const btn = e.target.closest('.od-cb-item'); if (!btn) return;
+            e.preventDefault(); dpElegir(dp.visibles[parseInt(btn.dataset.i, 10)]);
+        });
+        dp.lista.addEventListener('mousemove', (e) => {
+            const btn = e.target.closest('.od-cb-item'); if (!btn) return;
+            const i = parseInt(btn.dataset.i, 10);
+            if (i !== dp.idx) { dp.idx = i; dp.lista.querySelectorAll('.od-cb-item').forEach((el, k) => el.classList.toggle('hl', k === i)); }
+        });
+        dp.toggle.addEventListener('click', () => { if (!dp.buscar.disabled) (dp.abierto ? dpCerrar() : dpAbrir(true)); });
+        dp.limpiar.addEventListener('click', () => {
+            dp.sel = null; dp.editando = false; dp.buscar.value = '';
+            dp.buscar.classList.remove('od-cb-sel');
+            dp.mm.value = ''; dp.plg.value = '';
+            dp.limpiar.style.display = 'none';
+            prodSel.value = '';
+            $(prodSel).trigger('change');
+            if (!dp.buscar.disabled) { dpAbrir(true); dp.buscar.focus(); }
+        });
+
+        document.addEventListener('click', (e) => {
+            if (df.abierto && !e.target.closest('#dfWrap')) dfCerrar();
+            if (dp.abierto && !e.target.closest('#dpWrap') && !e.target.closest('.od-cb-filtros')) dpCerrar();
+        });
+
+        window.odRefrescarComboboxProductos();
+    });
+})();
 </script>
 
 @endsection
