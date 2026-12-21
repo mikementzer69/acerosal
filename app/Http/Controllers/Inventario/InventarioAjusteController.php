@@ -217,13 +217,38 @@ class InventarioAjusteController extends Controller
 
     public function index()
     {
-        $productos = DB::table('productos')
-            ->where('id_empresa', session('idEmpresa'))
-            ->where('eliminado', 0)
-            ->select('id_producto', 'codigo', 'descripcion', 'milimetros', 'pulgadas', 'peso_lb_mts')
+        $idEmpresa = session('idEmpresa');
+
+        $familias = DB::table('familias')
+            ->where('id_empresa', $idEmpresa)
+            ->where('inactivo', 0)
+            ->orderBy('nombre')
             ->get();
 
-        return view('inventario.ajustes.ajuste_individual', compact('productos'));
+        $stockPiezas = DB::table('piezas')
+            ->select('id_producto', DB::raw('SUM(cantidad_metros_actual) as metros_disponibles'))
+            ->where('id_empresa', $idEmpresa)
+            ->where('eliminado', 0)
+            ->groupBy('id_producto');
+
+        $productos = DB::table('productos as p')
+            ->leftJoinSub($stockPiezas, 's', 's.id_producto', '=', 'p.id_producto')
+            ->where('p.id_empresa', $idEmpresa)
+            ->where('p.eliminado', 0)
+            ->select(
+                'p.id_producto',
+                'p.id_familia',
+                'p.codigo',
+                'p.descripcion',
+                'p.milimetros',
+                'p.pulgadas',
+                'p.peso_lb_mts',
+                DB::raw('IFNULL(s.metros_disponibles, 0) as metros_disponibles')
+            )
+            ->orderBy('p.descripcion')
+            ->get();
+
+        return view('inventario.ajustes.ajuste_individual', compact('productos', 'familias'));
     }
 
     public function buscarPieza(Request $request)

@@ -70,6 +70,220 @@
     border: 1px solid #3b4b61 !important;
 }
 
+/* ===== COMBOBOX ESTILO CRM (Ajuste de Inventario) ===== */
+.aj-cb-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+    gap: 16px;
+    align-items: flex-end;
+    margin-bottom: 16px;
+}
+.aj-cb-grid-bottom {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 16px;
+    align-items: flex-end;
+}
+@media (max-width: 900px) {
+    .aj-cb-grid, .aj-cb-grid-bottom {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+.aj-cb-box,
+.aj-cb-box *,
+.aj-cb-box *::before,
+.aj-cb-box *::after {
+    box-sizing: border-box !important;
+}
+.aj-cb-col {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+.aj-cb-lbl {
+    display: flex !important;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-bottom: 6px !important;
+    color: #38bdf8 !important;
+    font-size: 12px !important;
+    font-weight: 700 !important;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+}
+.aj-cb-cuenta {
+    font-size: 11px;
+    color: #94a3b8;
+    font-weight: 400;
+    font-family: monospace;
+    text-transform: none;
+    white-space: nowrap;
+}
+.aj-cb-filtros {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 8px;
+    margin-bottom: 8px;
+    min-width: 0;
+}
+.aj-cb-filtro {
+    position: relative;
+    min-width: 0;
+}
+.aj-cb-filtro span {
+    position: absolute;
+    left: 10px;
+    top: 0;
+    bottom: 0;
+    display: flex;
+    align-items: center;
+    font-size: 10px;
+    font-weight: 700;
+    pointer-events: none;
+    z-index: 1;
+}
+.aj-cb-mm span { color: #34d399; }
+.aj-cb-plg span { color: #fbbf24; }
+.aj-cb-filtro input {
+    width: 100%;
+    min-width: 0;
+    height: 36px;
+    background: #0f172a !important;
+    border-radius: 8px !important;
+    color: #f8fafc !important;
+    font-size: 12px;
+    outline: none;
+    padding: 4px 8px 4px 36px !important;
+}
+.aj-cb-mm input { border: 1px solid #059669 !important; }
+.aj-cb-plg input { border: 1px solid #d97706 !important; }
+.aj-cb-wrap {
+    position: relative;
+    width: 100%;
+    min-width: 0;
+}
+.aj-cb-icono {
+    position: absolute;
+    left: 12px;
+    top: 0;
+    height: 46px;
+    display: flex;
+    align-items: center;
+    font-size: 12px;
+    color: #64748b;
+    pointer-events: none;
+    z-index: 1;
+}
+.aj-cb-input {
+    width: 100% !important;
+    min-width: 0 !important;
+    height: 46px !important;
+    padding: 8px 58px 8px 34px !important;
+    background: #0f172a !important;
+    border: 1px solid #475569 !important;
+    border-radius: 8px !important;
+    color: #f8fafc !important;
+    font-size: 13.5px !important;
+    outline: none;
+    cursor: text;
+    transition: border-color .2s, box-shadow .2s;
+}
+.aj-cb-input:focus {
+    border-color: #38bdf8 !important;
+    box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.25) !important;
+}
+.aj-cb-input.aj-cb-sel {
+    border-color: #38bdf8 !important;
+    font-weight: 700;
+}
+.aj-cb-btn {
+    position: absolute;
+    top: 0;
+    height: 46px;
+    width: 26px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent !important;
+    border: none !important;
+    color: #94a3b8;
+    cursor: pointer;
+    padding: 0 !important;
+    z-index: 2;
+}
+.aj-cb-btn:hover { color: #f8fafc; }
+.aj-cb-limpiar { right: 30px; }
+.aj-cb-toggle { right: 4px; }
+.aj-cb-chevron { font-size: 12px; transition: transform .15s; }
+.aj-cb-chevron.abierto { transform: rotate(180deg); color: #38bdf8; }
+.aj-cb-lista {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 50px;
+    background: #fff;
+    border: 1px solid #cbd5e1;
+    border-radius: 12px;
+    box-shadow: 0 18px 40px rgba(0, 0, 0, .45);
+    z-index: 1050;
+    max-height: 290px;
+    overflow-y: auto;
+    min-width: 100%;
+}
+.aj-cb-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    text-align: left;
+    padding: 9px 14px;
+    background: #fff !important;
+    border: none !important;
+    border-bottom: 1px solid #f1f5f9 !important;
+    cursor: pointer;
+    color: #1e293b !important;
+    border-radius: 0 !important;
+}
+.aj-cb-item.sel { background: #eff6ff !important; }
+.aj-cb-item.hl { background: #2563eb !important; color: #fff !important; }
+.aj-cb-item-titulo { font-size: 12.5px; font-weight: 700; }
+.aj-cb-item-sub { font-size: 11px; margin-top: 2px; color: #64748b; }
+.aj-cb-item.hl .aj-cb-item-sub { color: #dbeafe; }
+.aj-cb-code-pill {
+    font-family: monospace;
+    font-size: 10px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: #f1f5f9;
+    color: #475569;
+    margin-left: 6px;
+}
+.aj-cb-item.hl .aj-cb-code-pill { background: rgba(255,255,255,.22); color: #fff; }
+.aj-cb-color-dot { width: 10px; height: 10px; border-radius: 999px; border: 1px solid rgba(0,0,0,.18); flex-shrink: 0; display: inline-block; }
+.aj-cb-badge {
+    flex-shrink: 0;
+    padding: 2px 9px;
+    border-radius: 999px;
+    font-size: 10px;
+    font-weight: 700;
+    font-family: monospace;
+    background: #d1fae5;
+    color: #065f46;
+    border: 1px solid #a7f3d0;
+    white-space: nowrap;
+}
+.aj-cb-badge.sin {
+    background: #ffe4e6;
+    color: #be123c;
+    border-color: #fecdd3;
+    font-family: Arial, sans-serif;
+}
+.aj-cb-item.hl .aj-cb-badge { background: #34d399; color: #022c22; border-color: #34d399; }
+.aj-cb-item.hl .aj-cb-badge.sin { background: #f43f5e; color: #fff; border-color: #f43f5e; }
+.aj-cb-vacio { padding: 16px; text-align: center; font-size: 12px; color: #64748b; }
+
 </style>
 
 
@@ -78,31 +292,83 @@
         <h3><i class="fa-solid fa-layer-group"></i> Localizador de Inventario</h3>
         <p class="text-muted"><i class="fa-solid fa-circle-info"></i> Selecciona la pieza navegando por la jerarquía o escanea el código.</p>
 
-        {{-- 1. BUSCADOR JERÁRQUICO --}}
-        <div class="row">
-            <div class="col-md-4">
-                <label>1. Producto</label>
-                <select id="selectProducto" class="input-dark" onchange="cargarLotes(this.value)">
-                    <option value="">-- Buscar Producto --</option>
-                    @foreach($productos as $p)
-                        <option value="{{ $p->id_producto }}" data-factor="{{ $p->peso_lb_mts ?? 0 }}">
-                            {{ $p->codigo }} - {{ $p->descripcion }}
-                            ({{ number_format((float)($p->milimetros ?? 0), 2) }}mm / {{ number_format((float)($p->pulgadas ?? 0), 3) }}" )
-                        </option>
-                    @endforeach
-                </select>
+        {{-- 1. BUSCADOR JERÁRQUICO ESTILO CRM --}}
+        <div class="aj-cb-box">
+            <div class="aj-cb-grid">
+                <div class="aj-cb-col">
+                    <label class="aj-cb-lbl">
+                        <span><i class="fa-solid fa-sitemap"></i> 1. Calidad / Familia (Opcional)</span>
+                        <span id="afCuenta" class="aj-cb-cuenta">{{ count($familias ?? []) }} calidad(es)</span>
+                    </label>
+                    <div class="aj-cb-wrap" id="afWrap">
+                        <i class="fa-solid fa-magnifying-glass aj-cb-icono"></i>
+                        <input type="text" id="afBuscar" class="aj-cb-input" autocomplete="off"
+                               placeholder="Filtrar por calidad (ej. K-500, 4140, 1045)...">
+                        <button type="button" id="afLimpiar" class="aj-cb-btn aj-cb-limpiar" style="display:none;" title="Limpiar calidad">
+                            <i class="fa-solid fa-circle-xmark"></i>
+                        </button>
+                        <button type="button" id="afToggle" class="aj-cb-btn aj-cb-toggle" title="Mostrar calidades">
+                            <i class="fa-solid fa-chevron-down aj-cb-chevron" id="afChevron"></i>
+                        </button>
+                        <div id="afLista" class="aj-cb-lista" style="display:none;"></div>
+                    </div>
+                    <input type="hidden" id="ajFamiliaId" value="">
+                </div>
+
+                <div class="aj-cb-col">
+                    <label class="aj-cb-lbl">
+                        <span><i class="fa-solid fa-box"></i> 2. Medida / Producto</span>
+                        <span id="apCuenta" class="aj-cb-cuenta">{{ count($productos) }} medida(s)</span>
+                    </label>
+                    <div class="aj-cb-filtros">
+                        <div class="aj-cb-filtro aj-cb-mm">
+                            <span>MM</span>
+                            <input type="text" id="apFiltroMm" placeholder="Filtrar mm (ej. 25, 50)" autocomplete="off">
+                        </div>
+                        <div class="aj-cb-filtro aj-cb-plg">
+                            <span>PLG</span>
+                            <input type="text" id="apFiltroPlg" placeholder="Filtrar plg (ej. 1, 1 1/2)" autocomplete="off">
+                        </div>
+                    </div>
+                    <div class="aj-cb-wrap" id="apWrap">
+                        <i class="fa-solid fa-magnifying-glass aj-cb-icono"></i>
+                        <input type="text" id="apBuscar" class="aj-cb-input" autocomplete="off"
+                               placeholder="Buscar y seleccionar medida, código o descripción...">
+                        <button type="button" id="apLimpiar" class="aj-cb-btn aj-cb-limpiar" style="display:none;" title="Limpiar producto">
+                            <i class="fa-solid fa-circle-xmark"></i>
+                        </button>
+                        <button type="button" id="apToggle" class="aj-cb-btn aj-cb-toggle" title="Mostrar productos">
+                            <i class="fa-solid fa-chevron-down aj-cb-chevron" id="apChevron"></i>
+                        </button>
+                        <div id="apLista" class="aj-cb-lista" style="display:none;"></div>
+                    </div>
+
+                    {{-- Select original oculto e intacto para compatibilidad 100% con toda la lógica interna --}}
+                    <select id="selectProducto" style="display:none;" onchange="cargarLotes(this.value)">
+                        <option value="">-- Buscar Producto --</option>
+                        @foreach($productos as $p)
+                            <option value="{{ $p->id_producto }}" data-factor="{{ $p->peso_lb_mts ?? 0 }}">
+                                {{ $p->codigo }} - {{ $p->descripcion }}
+                                ({{ number_format((float)($p->milimetros ?? 0), 2) }}mm / {{ number_format((float)($p->pulgadas ?? 0), 3) }}" )
+                            </option>
+                        @endforeach
+                    </select>
+                </div>
             </div>
-            <div class="col-md-4">
-                <label>2. Lote</label>
-                <select id="selectLote" class="input-dark" onchange="cargarPiezas(this.value)" disabled>
-                    <option value="">-- Seleccione Producto --</option>
-                </select>
-            </div>
-            <div class="col-md-4">
-                <label>3. Pieza</label>
-                <select id="selectPieza" class="input-dark" onchange="obtenerDetallePieza(this.value)" disabled>
-                    <option value="">-- Seleccione Lote --</option>
-                </select>
+
+            <div class="aj-cb-grid-bottom">
+                <div class="aj-cb-col">
+                    <label class="aj-cb-lbl"><span><i class="fa-solid fa-boxes-stacked"></i> 3. Lote</span></label>
+                    <select id="selectLote" class="input-dark" onchange="cargarPiezas(this.value)" disabled>
+                        <option value="">-- Seleccione Producto --</option>
+                    </select>
+                </div>
+                <div class="aj-cb-col">
+                    <label class="aj-cb-lbl"><span><i class="fa-solid fa-barcode"></i> 4. Pieza</span></label>
+                    <select id="selectPieza" class="input-dark" onchange="obtenerDetallePieza(this.value)" disabled>
+                        <option value="">-- Seleccione Lote --</option>
+                    </select>
+                </div>
             </div>
         </div>
 
@@ -521,16 +787,6 @@ document.getElementById('formAjusteActual').addEventListener('submit', function(
 });
 
 $(document).ready(function() {
-    $('#selectProducto').select2({
-        placeholder: '-- Escribe para buscar producto --',
-        allowClear: true
-    });
-
-    $('#selectProducto').on('select2:select', function (e) {
-        var idProducto = e.params.data.id;
-        cargarLotes(idProducto);
-    });
-
     document.getElementById('codigoBusqueda').addEventListener('keydown', function(e) {
         if (e.key === 'Enter') {
             e.preventDefault();
@@ -538,5 +794,330 @@ $(document).ready(function() {
         }
     });
 });
+</script>
+
+@php
+    $familiasAjusteJson = collect($familias ?? [])->map(function ($f) {
+        return [
+            'id_familia' => (int) $f->id_familia,
+            'nombre' => (string) ($f->nombre ?? ''),
+            'codigo' => (string) ($f->codigo ?? ''),
+            'descripcion' => (string) ($f->descripcion ?? ''),
+            'detalle_color' => (string) ($f->detalle_color ?? ''),
+        ];
+    })->values();
+
+    $productosAjusteJson = collect($productos ?? [])->map(function ($p) {
+        return [
+            'id_producto' => (int) $p->id_producto,
+            'id_familia' => (int) ($p->id_familia ?? 0),
+            'codigo' => (string) ($p->codigo ?? ''),
+            'descripcion' => (string) ($p->descripcion ?? ''),
+            'milimetros' => $p->milimetros ?? '',
+            'pulgadas' => $p->pulgadas ?? '',
+            'peso_lb_mts' => (float) ($p->peso_lb_mts ?? 0),
+            'metros_disponibles' => (float) ($p->metros_disponibles ?? 0),
+        ];
+    })->values();
+@endphp
+
+<script>
+// =====================================================================
+// BUSCADOR COMBOBOX ESTILO CRM (Ajuste de Inventario — sin alterar lógica)
+// =====================================================================
+(function() {
+    function norm(s) {
+        return String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+    }
+    function compact(s) {
+        return norm(s).replace(/[^a-z0-9]/g, '');
+    }
+    function esc(s) {
+        return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+
+    document.addEventListener('DOMContentLoaded', function() {
+        const prodSel = document.getElementById('selectProducto');
+        const famHidden = document.getElementById('ajFamiliaId');
+        const selLote = document.getElementById('selectLote');
+        const selPieza = document.getElementById('selectPieza');
+
+        // ---------- 1. COMBOBOX CALIDAD (#afWrap) ----------
+        const AF = {
+            raw: @json($familiasAjusteJson),
+            abierto: false, editando: false, idx: 0, sel: null, visibles: [],
+            buscar: document.getElementById('afBuscar'),
+            lista: document.getElementById('afLista'),
+            limpiar: document.getElementById('afLimpiar'),
+            toggle: document.getElementById('afToggle'),
+            chevron: document.getElementById('afChevron'),
+            cuenta: document.getElementById('afCuenta')
+        };
+
+        // ---------- 2. COMBOBOX PRODUCTO (#apWrap) ----------
+        const AP = {
+            raw: @json($productosAjusteJson),
+            abierto: false, editando: false, idx: 0, sel: null, visibles: [],
+            buscar: document.getElementById('apBuscar'),
+            mm: document.getElementById('apFiltroMm'),
+            plg: document.getElementById('apFiltroPlg'),
+            lista: document.getElementById('apLista'),
+            limpiar: document.getElementById('apLimpiar'),
+            toggle: document.getElementById('apToggle'),
+            chevron: document.getElementById('apChevron'),
+            cuenta: document.getElementById('apCuenta')
+        };
+
+        function limpiarLotePieza() {
+            selLote.innerHTML = '<option value="">-- Seleccione Producto --</option>';
+            selLote.disabled = true;
+            selPieza.innerHTML = '<option value="">-- Seleccione Lote --</option>';
+            selPieza.disabled = true;
+            const card = document.getElementById('cardDetalle');
+            if (card) card.style.display = 'none';
+        }
+
+        function afFiltrar() {
+            const rawTxt = AF.editando ? AF.buscar.value : '';
+            const q = norm(rawTxt), qc = compact(rawTxt);
+            const res = AF.raw.filter(f => {
+                if (!q) return true;
+                const base = `${f.nombre || ''} ${f.codigo || ''} ${f.descripcion || ''}`;
+                return norm(base).includes(q) || (qc.length >= 2 && compact(base).includes(qc));
+            });
+            res.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { numeric: true, sensitivity: 'base' }));
+            return res;
+        }
+        function afRender() {
+            AF.visibles = afFiltrar();
+            if (AF.idx >= AF.visibles.length) AF.idx = Math.max(0, AF.visibles.length - 1);
+            AF.cuenta.textContent = `${AF.visibles.length} calidad(es)`;
+            if (!AF.visibles.length) {
+                AF.lista.innerHTML = `<div class="aj-cb-vacio">No se encontró calidad con "<strong>${esc(AF.buscar.value)}</strong>".</div>`;
+                return;
+            }
+            AF.lista.innerHTML = AF.visibles.map((f, i) => {
+                const cls = ['aj-cb-item'];
+                if (i === AF.idx) cls.push('hl');
+                else if (String(f.id_familia) === String(famHidden.value)) cls.push('sel');
+                const dot = f.detalle_color ? `<span class="aj-cb-color-dot" style="background-color:${esc(f.detalle_color)};"></span>` : '';
+                const cod = (f.codigo && f.codigo !== f.nombre) ? `<span class="aj-cb-code-pill">${esc(f.codigo)}</span>` : '';
+                const desc = f.descripcion ? `<div class="aj-cb-item-sub">${esc(f.descripcion)}</div>` : '';
+                return `<button type="button" class="${cls.join(' ')}" data-i="${i}">
+                            <div style="min-width:0; flex:1;">
+                                <div class="aj-cb-item-titulo" style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">${dot}<span>${esc(f.nombre)}</span>${cod}</div>
+                                ${desc}
+                            </div>
+                        </button>`;
+            }).join('');
+            const hl = AF.lista.querySelector('.aj-cb-item.hl');
+            if (hl) hl.scrollIntoView({ block: 'nearest' });
+        }
+        function afAbrir(todos = false) {
+            if (todos) AF.editando = false;
+            AF.abierto = true; AF.idx = 0;
+            AF.lista.style.display = 'block';
+            AF.chevron.classList.add('abierto');
+            afRender();
+        }
+        function afCerrar() {
+            AF.abierto = false; AF.editando = false;
+            AF.lista.style.display = 'none';
+            AF.chevron.classList.remove('abierto');
+            if (AF.sel) AF.buscar.value = AF.sel.nombre;
+        }
+        function afElegir(f) {
+            if (!f) return;
+            AF.sel = f;
+            famHidden.value = f.id_familia;
+            AF.buscar.value = f.nombre;
+            AF.buscar.classList.add('aj-cb-sel');
+            AF.limpiar.style.display = 'flex';
+            afCerrar();
+            // Resetear producto seleccionado y actualizar contador filtrado
+            AP.sel = null; prodSel.value = ''; AP.buscar.value = ''; AP.buscar.classList.remove('aj-cb-sel');
+            AP.limpiar.style.display = 'none';
+            limpiarLotePieza();
+            apActualizarCuenta();
+        }
+
+        function apFormatear(p) {
+            let mm = '';
+            if (p.milimetros && String(p.milimetros) !== '0') {
+                const s = String(p.milimetros).trim();
+                mm = /mm/i.test(s) ? s : (s + ' mm');
+            }
+            let plg = '';
+            if (p.pulgadas && String(p.pulgadas) !== '-') {
+                const s = String(p.pulgadas).trim();
+                plg = /plg|pulg/i.test(s) ? s : (s + ' plg');
+            }
+            const peso = p.peso_lb_mts && parseFloat(p.peso_lb_mts) > 0 ? Number(p.peso_lb_mts) + ' lb/mts' : '';
+            const partes = [mm, plg, peso].filter(Boolean);
+            const metros = parseFloat(p.metros_disponibles) || 0;
+            return {
+                p,
+                texto: partes.length ? partes.join(' | ') : (p.descripcion || p.codigo || ('Producto #' + p.id_producto)),
+                metros,
+                tieneStock: metros > 0
+            };
+        }
+
+        function apFiltrar() {
+            const idFam = famHidden.value ? parseInt(famHidden.value, 10) : 0;
+            const valMM = norm(AP.mm.value), valPLG = norm(AP.plg.value);
+            const cleanMM = valMM.replace(/\s*mm/g, '').trim();
+            const cleanPLG = valPLG.replace(/\s*(plg|pulg|")/g, '').trim();
+            const rawTxt = AP.editando ? AP.buscar.value : '';
+            const q = norm(rawTxt), qc = compact(rawTxt);
+
+            const res = AP.raw.filter(p => {
+                if (idFam > 0 && Number(p.id_familia) !== idFam) return false;
+                const sMM = norm(p.milimetros);
+                const okMM = valMM === '' || sMM.includes(valMM) || (cleanMM !== '' && sMM.includes(cleanMM));
+                const sPLG = norm(p.pulgadas);
+                const okPLG = valPLG === '' || sPLG.includes(valPLG) || (cleanPLG !== '' && sPLG.includes(cleanPLG));
+                const base = `${p.codigo || ''} ${p.descripcion || ''} ${p.milimetros || ''} ${p.pulgadas || ''}`;
+                const okQ = q === '' || norm(base).includes(q) || (qc.length >= 2 && compact(base).includes(qc));
+                return okMM && okPLG && okQ;
+            }).map(apFormatear);
+
+            res.sort((a, b) => a.texto.localeCompare(b.texto, 'es', { numeric: true, sensitivity: 'base' }));
+            return res;
+        }
+        function apActualizarCuenta() {
+            const filtrados = apFiltrar();
+            AP.cuenta.textContent = `${filtrados.length} medida(s)`;
+        }
+        function apRender() {
+            const todos = apFiltrar();
+            AP.cuenta.textContent = `${todos.length} medida(s)`;
+            // Limitar render DOM a 150 ítems para máxima fluidez cuando no hay filtro
+            AP.visibles = todos.slice(0, 150);
+            if (AP.idx >= AP.visibles.length) AP.idx = Math.max(0, AP.visibles.length - 1);
+
+            if (!AP.visibles.length) {
+                AP.lista.innerHTML = '<div class="aj-cb-vacio">No se encontraron medidas con los filtros actuales.</div>';
+                return;
+            }
+            let html = AP.visibles.map((it, i) => {
+                const cls = ['aj-cb-item'];
+                if (i === AP.idx) cls.push('hl');
+                else if (String(it.p.id_producto) === String(prodSel.value)) cls.push('sel');
+                const badge = it.tieneStock
+                    ? `<span class="aj-cb-badge">Stock: ${it.metros.toFixed(2)} m</span>`
+                    : `<span class="aj-cb-badge sin">SIN INVENTARIO</span>`;
+                const sub = [it.p.codigo ? 'Cód: ' + esc(it.p.codigo) : '', esc(it.p.descripcion || '')].filter(Boolean).join(' &nbsp; ');
+                return `<button type="button" class="${cls.join(' ')}" data-i="${i}">
+                            <div style="min-width:0; flex:1;">
+                                <div class="aj-cb-item-titulo">${esc(it.texto)}</div>
+                                <div class="aj-cb-item-sub">${sub}</div>
+                            </div>${badge}
+                        </button>`;
+            }).join('');
+            if (todos.length > 150) {
+                html += `<div class="aj-cb-vacio" style="font-size:11px; padding:8px;">Mostrando 150 de ${todos.length} medidas. Filtra por Calidad, MM, PLG o código para acotar.</div>`;
+            }
+            AP.lista.innerHTML = html;
+            const hl = AP.lista.querySelector('.aj-cb-item.hl');
+            if (hl) hl.scrollIntoView({ block: 'nearest' });
+        }
+        function apAbrir(todos = false) {
+            if (todos) AP.editando = false;
+            AP.abierto = true; AP.idx = 0;
+            AP.lista.style.display = 'block';
+            AP.chevron.classList.add('abierto');
+            apRender();
+        }
+        function apCerrar() {
+            AP.abierto = false; AP.editando = false;
+            AP.lista.style.display = 'none';
+            AP.chevron.classList.remove('abierto');
+            if (AP.sel) AP.buscar.value = AP.sel.texto;
+        }
+        function apElegir(it) {
+            if (!it) return;
+            AP.sel = it;
+            AP.buscar.value = it.texto;
+            AP.buscar.classList.add('aj-cb-sel');
+            AP.limpiar.style.display = 'flex';
+            apCerrar();
+            prodSel.value = it.p.id_producto;
+            cargarLotes(it.p.id_producto);
+        }
+
+        // Eventos Calidad
+        AF.buscar.addEventListener('focus', () => afAbrir());
+        AF.buscar.addEventListener('click', () => { if (!AF.abierto) afAbrir(); });
+        AF.buscar.addEventListener('input', () => {
+            if (AF.sel) { AF.sel = null; famHidden.value = ''; AF.buscar.classList.remove('aj-cb-sel'); apActualizarCuenta(); }
+            AF.editando = true;
+            AF.limpiar.style.display = AF.buscar.value ? 'flex' : 'none';
+            if (!AF.abierto) afAbrir(); else { AF.idx = 0; afRender(); }
+        });
+        AF.buscar.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowDown') { e.preventDefault(); if (!AF.abierto) afAbrir(); else { AF.idx = Math.min(AF.idx + 1, AF.visibles.length - 1); afRender(); } }
+            else if (e.key === 'ArrowUp') { e.preventDefault(); AF.idx = Math.max(AF.idx - 1, 0); afRender(); }
+            else if (e.key === 'Enter') { if (AF.abierto && AF.visibles[AF.idx]) { e.preventDefault(); afElegir(AF.visibles[AF.idx]); } }
+            else if (e.key === 'Escape') { e.preventDefault(); afCerrar(); }
+        });
+        AF.lista.addEventListener('mousedown', (e) => { const b = e.target.closest('.aj-cb-item'); if (!b) return; e.preventDefault(); afElegir(AF.visibles[parseInt(b.dataset.i, 10)]); });
+        AF.lista.addEventListener('mousemove', (e) => {
+            const b = e.target.closest('.aj-cb-item'); if (!b) return;
+            const i = parseInt(b.dataset.i, 10);
+            if (i !== AF.idx) { AF.idx = i; AF.lista.querySelectorAll('.aj-cb-item').forEach((el, k) => el.classList.toggle('hl', k === i)); }
+        });
+        AF.toggle.addEventListener('click', () => (AF.abierto ? afCerrar() : afAbrir(true)));
+        AF.limpiar.addEventListener('click', () => {
+            AF.sel = null; AF.editando = false; famHidden.value = ''; AF.buscar.value = '';
+            AF.buscar.classList.remove('aj-cb-sel'); AF.limpiar.style.display = 'none';
+            apActualizarCuenta(); afAbrir(true); AF.buscar.focus();
+        });
+
+        // Eventos Producto
+        AP.buscar.addEventListener('focus', () => apAbrir());
+        AP.buscar.addEventListener('click', () => { if (!AP.abierto) apAbrir(); });
+        AP.buscar.addEventListener('input', () => {
+            if (AP.sel) { AP.sel = null; prodSel.value = ''; AP.buscar.classList.remove('aj-cb-sel'); limpiarLotePieza(); }
+            AP.editando = true;
+            AP.limpiar.style.display = AP.buscar.value ? 'flex' : 'none';
+            if (!AP.abierto) apAbrir(); else { AP.idx = 0; apRender(); }
+        });
+        AP.buscar.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowDown') { e.preventDefault(); if (!AP.abierto) apAbrir(); else { AP.idx = Math.min(AP.idx + 1, AP.visibles.length - 1); apRender(); } }
+            else if (e.key === 'ArrowUp') { e.preventDefault(); AP.idx = Math.max(AP.idx - 1, 0); apRender(); }
+            else if (e.key === 'Enter') { if (AP.abierto && AP.visibles[AP.idx]) { e.preventDefault(); apElegir(AP.visibles[AP.idx]); } }
+            else if (e.key === 'Escape') { e.preventDefault(); apCerrar(); }
+        });
+        [AP.mm, AP.plg].forEach(inp => {
+            inp.addEventListener('focus', () => apAbrir());
+            inp.addEventListener('input', () => { if (!AP.abierto) apAbrir(); else { AP.idx = 0; apRender(); } });
+            inp.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') { if (AP.visibles[AP.idx]) { e.preventDefault(); apElegir(AP.visibles[AP.idx]); } }
+                else if (e.key === 'ArrowDown') { e.preventDefault(); AP.idx = Math.min(AP.idx + 1, AP.visibles.length - 1); apRender(); }
+                else if (e.key === 'ArrowUp') { e.preventDefault(); AP.idx = Math.max(AP.idx - 1, 0); apRender(); }
+                else if (e.key === 'Escape') { apCerrar(); }
+            });
+        });
+        AP.lista.addEventListener('mousedown', (e) => { const b = e.target.closest('.aj-cb-item'); if (!b) return; e.preventDefault(); apElegir(AP.visibles[parseInt(b.dataset.i, 10)]); });
+        AP.lista.addEventListener('mousemove', (e) => {
+            const b = e.target.closest('.aj-cb-item'); if (!b) return;
+            const i = parseInt(b.dataset.i, 10);
+            if (i !== AP.idx) { AP.idx = i; AP.lista.querySelectorAll('.aj-cb-item').forEach((el, k) => el.classList.toggle('hl', k === i)); }
+        });
+        AP.toggle.addEventListener('click', () => (AP.abierto ? apCerrar() : apAbrir(true)));
+        AP.limpiar.addEventListener('click', () => {
+            AP.sel = null; AP.editando = false; prodSel.value = ''; AP.buscar.value = '';
+            AP.buscar.classList.remove('aj-cb-sel'); AP.mm.value = ''; AP.plg.value = '';
+            AP.limpiar.style.display = 'none'; limpiarLotePieza();
+            apAbrir(true); AP.buscar.focus();
+        });
+
+        document.addEventListener('click', (e) => {
+            if (AF.abierto && !e.target.closest('#afWrap')) afCerrar();
+            if (AP.abierto && !e.target.closest('#apWrap') && !e.target.closest('.aj-cb-filtros')) apCerrar();
+        });
+    });
+})();
 </script>
 @endsection
