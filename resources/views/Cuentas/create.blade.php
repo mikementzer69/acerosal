@@ -30,14 +30,14 @@
                 <tr>
                     <td><strong>Código</strong></td>
                     <td>
-                        <input type="text" name="codigo" class="search-input" required>
+                        <input type="text" name="codigo" value="{{ old('codigo') }}" class="search-input" required>
                     </td>
                 </tr>
 
                 <tr>
                     <td><strong>Nombre</strong></td>
                     <td>
-                        <input type="text" name="nombre" class="search-input" required>
+                        <input type="text" name="nombre" value="{{ old('nombre') }}" class="search-input" required>
                     </td>
                 </tr>
 
@@ -45,11 +45,11 @@
                     <td><strong>Tipo</strong></td>
                     <td>
                         <select name="tipo" class="search-input" required>
-                            <option value="activo">Activo</option>
-                            <option value="pasivo">Pasivo</option>
-                            <option value="patrimonio">Patrimonio</option>
-                            <option value="ingreso">Ingreso</option>
-                            <option value="gasto">Gasto</option>
+                            @foreach(['activo','pasivo','patrimonio','costo','gasto','ingreso','cierre'] as $t)
+                                <option value="{{ $t }}" {{ old('tipo', 'activo') == $t ? 'selected' : '' }}>
+                                    {{ ucfirst($t) }}
+                                </option>
+                            @endforeach
                         </select>
                     </td>
                 </tr>

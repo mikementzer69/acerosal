@@ -116,6 +116,12 @@ Route::get('/inventario/manual', fn() => 'Formulario: Inventario Manual')->name(
 
 
 
+Route::get('/cuentas/importar', [CuentaController::class, 'importarForm'])
+    ->name('cuentas.importar');
+Route::post('/cuentas/importar/previsualizar', [CuentaController::class, 'previsualizarImportacion'])
+    ->name('cuentas.importar.previsualizar');
+Route::post('/cuentas/importar/confirmar', [CuentaController::class, 'confirmarImportacion'])
+    ->name('cuentas.importar.confirmar');
 Route::resource('cuentas', CuentaController::class);
 Route::resource('asientos', AsientoController::class);
 

@@ -6,17 +6,32 @@ use Illuminate\Database\Eloquent\Model;
 
 class Cuenta extends Model
 {
-    protected $table = 'cuentas';  // tu tabla real
+    protected $table = 'cuentas';
 
-protected $fillable = [
-    'empresa_id',
-    'codigo',
-    'nombre',
-    'tipo',
-    'parent_id',
-    'es_movimiento',
-    'activo',
-];
+    public const TIPOS = [
+        'activo',
+        'pasivo',
+        'patrimonio',
+        'ingreso',
+        'costo',
+        'gasto',
+        'cierre',
+    ];
+
+    protected $fillable = [
+        'idEmpresa',
+        'codigo',
+        'nombre',
+        'tipo',
+        'parent_id',
+        'es_movimiento',
+        'activo',
+    ];
+
+    protected $casts = [
+        'es_movimiento' => 'boolean',
+        'activo' => 'boolean',
+    ];
 
     public function parent()
     {
@@ -27,11 +42,13 @@ protected $fillable = [
     {
         return $this->hasMany(Cuenta::class, 'parent_id');
     }
-    protected static function booted()
-{
-    static::addGlobalScope('empresa', function ($query) {
-        $query->where('idEmpresa', session('idEmpresa'));
-    });
-}
 
+    protected static function booted()
+    {
+        static::addGlobalScope('empresa', function ($query) {
+            if (session()->has('idEmpresa') && session('idEmpresa')) {
+                $query->where('cuentas.idEmpresa', session('idEmpresa'));
+            }
+        });
+    }
 }

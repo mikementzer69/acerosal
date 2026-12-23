@@ -48,8 +48,8 @@
                     <td><strong>Tipo</strong></td>
                     <td>
                         <select name="tipo" class="search-input" required>
-                            @foreach(['activo','pasivo','patrimonio','ingreso','gasto'] as $t)
-                                <option value="{{ $t }}" {{ $cuenta->tipo == $t ? 'selected' : '' }}>
+                            @foreach(['activo','pasivo','patrimonio','costo','gasto','ingreso','cierre'] as $t)
+                                <option value="{{ $t }}" {{ old('tipo', $cuenta->tipo) == $t ? 'selected' : '' }}>
                                     {{ ucfirst($t) }}
                                 </option>
                             @endforeach

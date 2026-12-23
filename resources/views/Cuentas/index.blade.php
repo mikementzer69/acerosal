@@ -12,6 +12,9 @@
     @if(session('msg'))
         <div class="form-alert">{{ session('msg') }}</div>
     @endif
+    @if(session('error'))
+        <div class="form-alert" style="background:#ffdddd; color:#a20000;">{{ session('error') }}</div>
+    @endif
 
     {{-- FILTROS --}}
     <div class="filter-box">
@@ -44,8 +47,10 @@
                             <option value="activo"      {{ $tipo=='activo' ? 'selected' : '' }}>Activo</option>
                             <option value="pasivo"      {{ $tipo=='pasivo' ? 'selected' : '' }}>Pasivo</option>
                             <option value="patrimonio"  {{ $tipo=='patrimonio' ? 'selected' : '' }}>Patrimonio</option>
-                            <option value="ingreso"     {{ $tipo=='ingreso' ? 'selected' : '' }}>Ingreso</option>
+                            <option value="costo"       {{ $tipo=='costo' ? 'selected' : '' }}>Costo</option>
                             <option value="gasto"       {{ $tipo=='gasto' ? 'selected' : '' }}>Gasto</option>
+                            <option value="ingreso"     {{ $tipo=='ingreso' ? 'selected' : '' }}>Ingreso</option>
+                            <option value="cierre"      {{ $tipo=='cierre' ? 'selected' : '' }}>Cierre</option>
                         </select>
                     </td>
 
@@ -64,10 +69,13 @@
         </form>
     </div>
 
-    {{-- NUEVA CUENTA --}}
-    <div class="erp-actions">
+    {{-- NUEVA CUENTA / IMPORTAR --}}
+    <div class="erp-actions" style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
         <a class="btn-primary" href="{{ route('cuentas.create') }}">
             ➕ Nueva Cuenta
+        </a>
+        <a class="btn-secondary" href="{{ route('cuentas.importar') }}" style="display:inline-flex; align-items:center; gap:6px;">
+            <i class="fa-solid fa-file-excel"></i> Importar Excel (.xlsx / .csv)
         </a>
     </div>
 
