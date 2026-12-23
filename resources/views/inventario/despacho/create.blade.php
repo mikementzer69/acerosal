@@ -1405,14 +1405,11 @@ $(document).ready(function() {
                 if (i === df.idx) cls.push('hl');
                 else if (String(f.id) === String(famSel.value)) cls.push('sel');
                 const cod = (f.codigo && f.codigo !== f.nombre) ? `<span class="od-cb-code-pill">${esc(f.codigo)}</span>` : '';
-                const precioBadge = f.precioLista > 0
-                    ? `<span class="od-cb-badge">$${f.precioLista.toFixed(2)}/lb</span>`
-                    : `<span class="od-cb-badge sin">S/PRECIO</span>`;
                 const sub = f.ubicacion ? `<div class="od-cb-item-sub">${esc(f.ubicacion)}</div>` : '';
                 return `<button type="button" class="${cls.join(' ')}" data-i="${i}">
                             <div style="min-width:0; flex:1;">
                                 <div class="od-cb-item-titulo">${esc(f.nombre)}${cod}</div>${sub}
-                            </div>${precioBadge}
+                            </div>
                         </button>`;
             }).join('');
             const hl = df.lista.querySelector('.od-cb-item.hl');
