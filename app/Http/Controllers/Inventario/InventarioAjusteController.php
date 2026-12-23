@@ -983,6 +983,7 @@ class InventarioAjusteController extends Controller
     public function exportarKardexPdf(Request $request)
     {
         $id_producto = $request->id_producto;
+        $id_pieza    = $request->filled('id_pieza') ? (int) $request->id_pieza : null;
         $fechaInicio = $request->fecha_inicio;
         $fechaFin    = $request->fecha_fin;
 
@@ -991,6 +992,8 @@ class InventarioAjusteController extends Controller
             $saldoInicial = DB::table('movimientos_inventario')
                 ->where('id_producto', $id_producto)
                 ->where('id_empresa', session('idEmpresa'))
+                ->where('eliminado', 0)
+                ->when($id_pieza, fn($q) => $q->where('id_pieza', $id_pieza))
                 ->where('fecha', '<', $fechaInicio . ' 00:00:00')
                 ->select(DB::raw("
                     SUM(CASE
@@ -998,8 +1001,8 @@ class InventarioAjusteController extends Controller
                           OR LOWER(tipo) LIKE '%inicial%'
                           OR LOWER(tipo) LIKE '%positivo%'
                           OR LOWER(tipo) LIKE '%reingreso%'
-                        THEN COALESCE(cantidad_total_retirada, cantidad)
-                        ELSE -COALESCE(cantidad_total_retirada, cantidad)
+                        THEN COALESCE(NULLIF(cantidad_total_retirada, 0), cantidad)
+                        ELSE -COALESCE(NULLIF(cantidad_total_retirada, 0), cantidad)
                     END) as saldo_apertura
                 "))
                 ->value('saldo_apertura') ?? 0;
@@ -1012,6 +1015,7 @@ class InventarioAjusteController extends Controller
                      ->on('m.id_empresa', '=', 'pi.id_empresa');
             })
             ->where('m.id_empresa', session('idEmpresa'))
+            ->where('m.eliminado', 0)
             ->select(
                 'm.*',
                 'u.name as nombre_usuario',
@@ -1022,6 +1026,9 @@ class InventarioAjusteController extends Controller
 
         if ($id_producto) {
             $query->where('m.id_producto', $id_producto);
+        }
+        if ($id_pieza) {
+            $query->where('m.id_pieza', $id_pieza);
         }
         if ($fechaInicio && $fechaFin) {
             $query->whereBetween('m.fecha', [$fechaInicio . ' 00:00:00', $fechaFin . ' 23:59:59']);
@@ -1083,6 +1090,7 @@ class InventarioAjusteController extends Controller
             ->orderBy('nombre')
             ->get();
         $idProducto = $request->id_producto;
+        $idPieza = $request->filled('id_pieza') ? (int) $request->id_pieza : null;
         $fechaInicio = $request->fecha_inicio;
         $fechaFin = $request->fecha_fin;
 
@@ -1145,12 +1153,13 @@ class InventarioAjusteController extends Controller
                 : floatval($m->cantidad);
         };
 
-        // 1. SALDO INICIAL: todos los movimientos del producto antes de la fecha "Desde"
+        // 1. SALDO INICIAL: todos los movimientos del producto (o pieza) antes de la fecha "Desde"
         if ($fechaInicio) {
             $previos = DB::table('movimientos_inventario')
                 ->where('id_producto', $idProducto)
                 ->where('id_empresa', session('idEmpresa'))
                 ->where('eliminado', 0)
+                ->when($idPieza, fn($q) => $q->where('id_pieza', $idPieza))
                 ->where('fecha', '<', $fechaInicio . ' 00:00:00')
                 ->get(['tipo', 'origen', 'cantidad', 'cantidad_total_retirada']);
 
@@ -1171,6 +1180,7 @@ class InventarioAjusteController extends Controller
             ->where('m.id_empresa', session('idEmpresa'))
             ->where('m.eliminado', 0)
             ->where('m.id_producto', $idProducto)
+            ->when($idPieza, fn($q) => $q->where('m.id_pieza', $idPieza))
             ->select(
                 'm.*',
                 'u.name as nombre_usuario',
