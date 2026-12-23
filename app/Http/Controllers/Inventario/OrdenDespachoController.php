@@ -536,66 +536,182 @@ public function productosPorFamilia($id_familia)
                 return back()->with('success', "✅ Cotización #{$orden->numero_orden} cancelada exitosamente.");
             }
 
-            $detalles = DB::table('ordenes_despacho_detalle')
-                ->where('id_orden_despacho', $id)
-                ->where('id_empresa', session('idEmpresa'))
+            $idEmpresa = session('idEmpresa');
+            $salidasKardex = DB::table('movimientos_inventario')
+                ->where('id_empresa', $idEmpresa)
+                ->where('eliminado', 0)
+                ->where('tipo', 'salida')
+                ->where(function ($q) use ($orden) {
+                    $q->where('no_orden', $orden->numero_orden)
+                      ->orWhere('comentario', 'like', "%#{$orden->numero_orden}");
+                })
+                ->orderBy('id_movimiento', 'asc')
                 ->get();
 
-            foreach ($detalles as $d) {
-                $pieza = DB::table('piezas')->where('id_pieza', $d->id_pieza)->where('id_empresa', session('idEmpresa'))->first();
-                $producto = DB::table('productos')->where('id_producto', $d->id_producto)->where('id_empresa', session('idEmpresa'))->first();
+            if ($salidasKardex->isNotEmpty()) {
+                // Fuente de verdad: devolver EXACTAMENTE lo que realmente se descontó en Kardex.
+                // - Pieza completa: merma = 0 -> regresa completa.
+                // - Corte con merma: regresa neto + merma (cantidad_total_retirada).
+                // - Corte parcial / en 0: regresa solo lo descontado, nunca infla la pieza.
+                foreach ($salidasKardex as $mov) {
+                    $metrosADevolver = ($mov->cantidad_total_retirada !== null)
+                        ? floatval($mov->cantidad_total_retirada)
+                        : (floatval($mov->cantidad) + floatval($mov->tolerancia_aplicada ?? 0));
+                    $metrosNeto = floatval($mov->cantidad ?? 0);
+                    $mermaMts = floatval($mov->tolerancia_aplicada ?? 0);
+                    $librasADevolver = floatval($mov->peso ?? 0);
+                    $pesoNetoLb = floatval($mov->peso_neto_libras ?? 0);
+                    $mermaLb = floatval($mov->merma_libras_grabada ?? 0);
 
-                $metrosADevolver = floatval($d->cantidad_metros) + floatval($d->merma_metros ?? 0);
-                $librasADevolver = floatval($d->cantidad_libras) + floatval($d->merma_libras ?? 0);
-                $nuevosMetros = $pieza->cantidad_metros_actual + $metrosADevolver;
-                $nuevoPesoLbs = $nuevosMetros * ($producto->peso_lb_mts ?? 0);
+                    if ($metrosADevolver <= 0.00001 && $librasADevolver <= 0.00001) {
+                        continue;
+                    }
 
-                // A. Reversión en PIEZA (Metros y Libras)
-                DB::table('piezas')
-                    ->where('id_pieza', $d->id_pieza)
-                    ->where('id_empresa', session('idEmpresa'))
-                    ->update([
-                        'cantidad_metros_actual' => $nuevosMetros,
-                        'peso_libras_actual'     => $nuevoPesoLbs,
-                        'updated_at' => now()
+                    $pieza = DB::table('piezas')
+                        ->where('id_pieza', $mov->id_pieza)
+                        ->where('id_empresa', $idEmpresa)
+                        ->lockForUpdate()
+                        ->first();
+                    if (!$pieza) {
+                        continue;
+                    }
+
+                    $nuevosMetros = floatval($pieza->cantidad_metros_actual) + $metrosADevolver;
+                    $nuevoPesoLbs = floatval($pieza->peso_libras_actual) + $librasADevolver;
+
+                    // Evitar exceder la longitud inicial únicamente si no había sido ampliada antes
+                    $maxInicial = floatval($pieza->cantidad_metros_inicial);
+                    if ($maxInicial > 0 && floatval($pieza->cantidad_metros_actual) <= $maxInicial + 0.0001 && $nuevosMetros > $maxInicial) {
+                        $nuevosMetros = $maxInicial;
+                    }
+
+                    // A. Reversión en PIEZA (Metros y Libras)
+                    DB::table('piezas')
+                        ->where('id_pieza', $mov->id_pieza)
+                        ->where('id_empresa', $idEmpresa)
+                        ->update([
+                            'cantidad_metros_actual' => $nuevosMetros,
+                            'peso_libras_actual'     => $nuevoPesoLbs,
+                            'estado'                 => $nuevosMetros > 0 ? 'ACTIVA' : $pieza->estado,
+                            'retirado'               => 0,
+                            'finalizado'             => $nuevosMetros > 0 ? 0 : $pieza->finalizado,
+                            'updated_at'             => now(),
+                        ]);
+
+                    // B. Reversión en LOTE
+                    DB::table('lotes')
+                        ->where('id_lote', $pieza->id_lote)
+                        ->where('id_empresa', $idEmpresa)
+                        ->update([
+                            'cantidad_total_metros' => DB::raw("cantidad_total_metros + {$metrosADevolver}"),
+                            'peso_total_libras'     => DB::raw("peso_total_libras + {$librasADevolver}"),
+                        ]);
+
+                    // C. Reversión en PRODUCTO
+                    DB::table('productos')
+                        ->where('id_producto', $mov->id_producto)
+                        ->where('id_empresa', $idEmpresa)
+                        ->update([
+                            'stock_metros'      => DB::raw("stock_metros + {$metrosADevolver}"),
+                            'peso_total_libras' => DB::raw("peso_total_libras + {$librasADevolver}"),
+                        ]);
+
+                    // D. Registro en KARDEX (cuadrado al 100% con la salida original)
+                    DB::table('movimientos_inventario')->insert([
+                        'id_pieza'                => $mov->id_pieza,
+                        'id_empresa'              => $idEmpresa,
+                        'id_producto'             => $mov->id_producto,
+                        'origen'                  => 'Anulación Orden',
+                        'tipo'                    => 'entrada',
+                        'cantidad'                => $metrosNeto > 0 ? $metrosNeto : $metrosADevolver,
+                        'tolerancia_aplicada'     => $mermaMts,
+                        'cantidad_total_retirada' => $metrosADevolver,
+                        'peso'                    => $librasADevolver,
+                        'peso_neto_libras'        => $pesoNetoLb > 0 ? $pesoNetoLb : $librasADevolver,
+                        'merma_libras_grabada'    => $mermaLb,
+                        'saldo_metros'            => $nuevosMetros,
+                        'saldo_libras'            => $nuevoPesoLbs,
+                        'fecha'                   => now(),
+                        'id_usuario'              => session('idUsuario'),
+                        'comentario'              => "REVERSIÓN POR ANULACIÓN - Orden #{$orden->numero_orden}",
+                        'no_orden'                => $orden->numero_orden,
+                        'created_at'              => now(),
                     ]);
+                }
+            } else {
+                // Respaldo únicamente para órdenes antiguas sin salidas en movimientos_inventario
+                $detalles = DB::table('ordenes_despacho_detalle')
+                    ->where('id_orden_despacho', $id)
+                    ->where('id_empresa', $idEmpresa)
+                    ->get();
 
-                // B. Reversión en LOTE
-                DB::table('lotes')
-                    ->where('id_lote', $d->id_lote)
-                    ->where('id_empresa', session('idEmpresa'))
-                    ->update([
-                        'cantidad_total_metros' => DB::raw("cantidad_total_metros + $metrosADevolver"),
-                        'peso_total_libras'     => DB::raw("peso_total_libras + $librasADevolver"),
-                        'total_piezas'          => DB::raw("total_piezas + 1") // Agregamos esta línea
+                foreach ($detalles as $d) {
+                    $pieza = DB::table('piezas')
+                        ->where('id_pieza', $d->id_pieza)
+                        ->where('id_empresa', $idEmpresa)
+                        ->lockForUpdate()
+                        ->first();
+                    $producto = DB::table('productos')->where('id_producto', $d->id_producto)->where('id_empresa', $idEmpresa)->first();
+                    if (!$pieza) {
+                        continue;
+                    }
+
+                    $metrosNeto = floatval($d->cantidad_metros);
+                    $mermaMts = floatval($d->merma_metros ?? 0);
+                    $metrosADevolver = $metrosNeto + $mermaMts;
+                    $librasADevolver = floatval($d->cantidad_libras) + floatval($d->merma_libras ?? 0);
+                    $nuevosMetros = floatval($pieza->cantidad_metros_actual) + $metrosADevolver;
+                    $nuevoPesoLbs = $nuevosMetros * floatval($producto->peso_lb_mts ?? 0);
+
+                    DB::table('piezas')
+                        ->where('id_pieza', $d->id_pieza)
+                        ->where('id_empresa', $idEmpresa)
+                        ->update([
+                            'cantidad_metros_actual' => $nuevosMetros,
+                            'peso_libras_actual'     => $nuevoPesoLbs,
+                            'estado'                 => $nuevosMetros > 0 ? 'ACTIVA' : $pieza->estado,
+                            'retirado'               => 0,
+                            'finalizado'             => $nuevosMetros > 0 ? 0 : $pieza->finalizado,
+                            'updated_at'             => now(),
+                        ]);
+
+                    DB::table('lotes')
+                        ->where('id_lote', $d->id_lote)
+                        ->where('id_empresa', $idEmpresa)
+                        ->update([
+                            'cantidad_total_metros' => DB::raw("cantidad_total_metros + {$metrosADevolver}"),
+                            'peso_total_libras'     => DB::raw("peso_total_libras + {$librasADevolver}"),
+                        ]);
+
+                    DB::table('productos')
+                        ->where('id_producto', $d->id_producto)
+                        ->where('id_empresa', $idEmpresa)
+                        ->update([
+                            'stock_metros'      => DB::raw("stock_metros + {$metrosADevolver}"),
+                            'peso_total_libras' => DB::raw("peso_total_libras + {$librasADevolver}"),
+                        ]);
+
+                    DB::table('movimientos_inventario')->insert([
+                        'id_pieza'                => $d->id_pieza,
+                        'id_empresa'              => $idEmpresa,
+                        'id_producto'             => $d->id_producto,
+                        'origen'                  => 'Anulación Orden',
+                        'tipo'                    => 'entrada',
+                        'cantidad'                => $metrosNeto,
+                        'tolerancia_aplicada'     => $mermaMts,
+                        'cantidad_total_retirada' => $metrosADevolver,
+                        'peso'                    => $librasADevolver,
+                        'peso_neto_libras'        => floatval($d->cantidad_libras),
+                        'merma_libras_grabada'    => floatval($d->merma_libras ?? 0),
+                        'saldo_metros'            => $nuevosMetros,
+                        'saldo_libras'            => $nuevoPesoLbs,
+                        'fecha'                   => now(),
+                        'id_usuario'              => session('idUsuario'),
+                        'comentario'              => "REVERSIÓN POR ANULACIÓN - Orden #{$orden->numero_orden}",
+                        'no_orden'                => $orden->numero_orden,
+                        'created_at'              => now(),
                     ]);
-
-                // C. Reversión en PRODUCTO
-                DB::table('productos')
-                    ->where('id_producto', $d->id_producto)
-                    ->where('id_empresa', session('idEmpresa'))
-                    ->update([
-                        'stock_metros'      => DB::raw("stock_metros + $metrosADevolver"),
-                        'peso_total_libras' => DB::raw("peso_total_libras + $librasADevolver")
-                    ]);
-
-                // D. Registro en KARDEX
-                DB::table('movimientos_inventario')->insert([
-                    'id_pieza'     => $d->id_pieza,
-                    'id_empresa'   => session('idEmpresa'),
-                    'id_producto'  => $d->id_producto,
-                    'origen'       => 'Anulación Orden',
-                    'tipo'         => 'entrada',
-                    'cantidad'     => $d->cantidad_metros,
-                    'peso'         => $librasADevolver,
-                    'saldo_metros' => $nuevosMetros,
-                    'saldo_libras' => $nuevoPesoLbs,
-                    'fecha'        => now(),
-                    'id_usuario'   => session('idUsuario'),
-                    'comentario'   => "REVERSIÓN POR ANULACIÓN - Orden #{$orden->numero_orden}",
-                    'no_orden'     => $orden->numero_orden,
-                    'created_at'   => now()
-                ]);
+                }
             }
 
             $orden->update(['estado' => 'ANULADA']);
