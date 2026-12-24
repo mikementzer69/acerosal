@@ -29,11 +29,14 @@
         <table class="erp-table">
             <thead>
                 <tr>
+                    <th>Partida</th>
+                    <th>Tipo</th>
                     <th>Fecha</th>
                     <th>Descripción</th>
+                    <th>Origen</th>
                     <th>Total Debe</th>
                     <th>Total Haber</th>
-                    <th>Activo</th>
+                    <th>Estado</th>
                     <th style="width:150px; text-align:center;">Acciones</th>
                 </tr>
             </thead>
@@ -41,11 +44,23 @@
             <tbody>
             @forelse($asientos as $a)
                 <tr>
-                    <td>{{ $a->fecha }}</td>
+                    <td><strong>{{ $a->numero_partida ?: ('#' . $a->id) }}</strong></td>
+                    <td>{{ $a->tipo_partida ?: 'D' }}</td>
+                    <td>{{ $a->fecha ? \Carbon\Carbon::parse($a->fecha)->format('Y-m-d') : '' }}</td>
                     <td>{{ $a->descripcion }}</td>
+                    <td>{{ $a->origen_modulo ?: 'MANUAL' }}</td>
                     <td>${{ number_format($a->total_debe, 2) }}</td>
                     <td>${{ number_format($a->total_haber, 2) }}</td>
-                    <td>{{ $a->activo ? 'Sí' : 'No' }}</td>
+                    <td>
+                        @php $est = $a->estado ?: ($a->activo ? 'borrador' : 'anulado'); @endphp
+                        @if($est === 'aprobado')
+                            <span style="color:#15803d; font-weight:600;">Aprobado</span>
+                        @elseif($est === 'anulado')
+                            <span style="color:#b91c1c; font-weight:600;">Anulado</span>
+                        @else
+                            <span style="color:#b45309; font-weight:600;">Borrador</span>
+                        @endif
+                    </td>
 
                     <td class="erp-actions-cell">
 
@@ -81,7 +96,7 @@
                 </tr>
             @empty
                 <tr>
-                    <td colspan="6" class="no-results">
+                    <td colspan="9" class="no-results">
                         No hay asientos registrados.
                     </td>
                 </tr>

@@ -146,8 +146,11 @@ class CxpPagoController extends Controller
                 $this->idUsuario()
             );
 
+            $asiento = app(\App\Services\Contabilidad\PartidaAutomaticaService::class)->registrarDesdeCxpPago($pago);
+            $msgAsiento = $asiento ? " | Partida Borrador: {$asiento->numero_partida}" : '';
+
             return redirect()->route('cxp.pagos.show', $pago->id_pago_cxp)
-                ->with('success', "Egreso {$pago->numero_egreso} registrado por \$" . number_format($pago->monto_total, 2) . ' (Desembolso banco: $' . number_format($pago->monto_banco, 2) . ').');
+                ->with('success', "Egreso {$pago->numero_egreso} registrado por \$" . number_format($pago->monto_total, 2) . ' (Desembolso banco: $' . number_format($pago->monto_banco, 2) . ').' . $msgAsiento);
         } catch (\Throwable $e) {
             return back()->withInput()->with('error', $e->getMessage());
         }
@@ -175,7 +178,14 @@ class CxpPagoController extends Controller
     {
         $request->validate(['motivo_anulacion' => 'required|string|min:5|max:255']);
         try {
-            $this->cxpService->anularPago((int) $id, $request->motivo_anulacion, $this->idEmpresa(), $this->idUsuario());
+            $pago = $this->cxpService->anularPago((int) $id, $request->motivo_anulacion, $this->idEmpresa(), $this->idUsuario());
+            if (is_object($pago) && !empty($pago->id_asiento)) {
+                app(\App\Services\Contabilidad\PartidaAutomaticaService::class)->anularAsiento(
+                    (int) $pago->id_asiento,
+                    $this->idEmpresa(),
+                    $request->motivo_anulacion
+                );
+            }
             return back()->with('success', 'Comprobante de egreso anulado y saldos de CxP/Bancos revertidos correctamente.');
         } catch (\Throwable $e) {
             return back()->with('error', $e->getMessage());

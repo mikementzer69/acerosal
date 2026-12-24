@@ -97,11 +97,16 @@
 <div class="show-container">
 
     <h2 class="show-title">
-        📘 Asiento Contable #{{ $asiento->id }}
+        📘 Asiento Contable {{ $asiento->numero_partida ? $asiento->numero_partida : ('#' . $asiento->id) }}
     </h2>
 
     <div class="show-box">
-        <p><strong>Fecha:</strong> {{ $asiento->fecha }}</p>
+        <p><strong>Tipo:</strong> {{ $asiento->tipo_partida ?: 'D' }} — {{ \App\Models\Asiento::TIPOS_PARTIDA[$asiento->tipo_partida ?? 'D'] ?? 'Diario' }}</p>
+        <p><strong>Estado:</strong> {{ strtoupper($asiento->estado ?: ($asiento->activo ? 'borrador' : 'anulado')) }}</p>
+        @if($asiento->origen_modulo)
+            <p><strong>Origen automático:</strong> {{ $asiento->origen_modulo }} #{{ $asiento->origen_id }}</p>
+        @endif
+        <p><strong>Fecha:</strong> {{ $asiento->fecha ? \Carbon\Carbon::parse($asiento->fecha)->format('Y-m-d') : '' }}</p>
         <p><strong>Descripción:</strong> {{ $asiento->descripcion }}</p>
     </div>
 
@@ -119,7 +124,6 @@
             </thead>
 
             <tbody>
-<tbody>
         @foreach($asiento->detalles as $detalle)
             <tr style="
                 @if($detalle->debe > 0)

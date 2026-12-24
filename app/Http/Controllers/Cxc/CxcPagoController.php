@@ -127,9 +127,12 @@ class CxcPagoController extends Controller
                 $this->idUsuario()
             );
 
+            $asiento = app(\App\Services\Contabilidad\PartidaAutomaticaService::class)->registrarDesdeCxcPago($pago);
+            $msgAsiento = $asiento ? " | Partida Borrador: {$asiento->numero_partida}" : '';
+
             return redirect()
                 ->route('cxc.pagos.show', $pago->id_pago)
-                ->with('success', "Recibo {$pago->numero_recibo} registrado exitosamente por \$" . number_format($pago->monto_total, 2) . '.');
+                ->with('success', "Recibo {$pago->numero_recibo} registrado exitosamente por \$" . number_format($pago->monto_total, 2) . '.' . $msgAsiento);
         } catch (\Throwable $e) {
             return back()->withInput()->with('error', $e->getMessage());
         }
@@ -190,6 +193,12 @@ class CxcPagoController extends Controller
                 $request->motivo_anulacion,
                 $this->idEmpresa(),
                 $this->idUsuario()
+            );
+
+            app(\App\Services\Contabilidad\PartidaAutomaticaService::class)->anularAsiento(
+                $pago->id_asiento ? (int) $pago->id_asiento : null,
+                $this->idEmpresa(),
+                $request->motivo_anulacion
             );
 
             return redirect()

@@ -98,10 +98,12 @@ class BancoMovimientoController extends Controller
 
         try {
             $mov = $this->bancoService->registrarMovimiento($validated, $this->idEmpresa(), $this->idUsuario());
+            $asiento = app(\App\Services\Contabilidad\PartidaAutomaticaService::class)->registrarDesdeBancoMovimiento($mov);
+            $msgAsiento = $asiento ? " | Partida Borrador: {$asiento->numero_partida}" : '';
             return back()->with(
                 'success',
                 "Movimiento ({$mov->tipo}) registrado por \$" . number_format($mov->monto, 2)
-                . ($mov->numero_documento ? " [Doc: {$mov->numero_documento}]" : '') . '.'
+                . ($mov->numero_documento ? " [Doc: {$mov->numero_documento}]" : '') . '.' . $msgAsiento
             );
         } catch (\Throwable $e) {
             return back()->withInput()->with('error', $e->getMessage());
@@ -124,9 +126,11 @@ class BancoMovimientoController extends Controller
 
         try {
             $res = $this->bancoService->registrarTraspaso($validated, $this->idEmpresa(), $this->idUsuario());
+            $asiento = app(\App\Services\Contabilidad\PartidaAutomaticaService::class)->registrarDesdeTraspaso($res['egreso'], $res['ingreso']);
+            $msgAsiento = $asiento ? " | Partida Borrador: {$asiento->numero_partida}" : '';
             return back()->with(
                 'success',
-                'Traspaso entre cuentas registrado correctamente por $' . number_format($res['egreso']->monto, 2) . '.'
+                'Traspaso entre cuentas registrado correctamente por $' . number_format($res['egreso']->monto, 2) . '.' . $msgAsiento
             );
         } catch (\Throwable $e) {
             return back()->withInput()->with('error', $e->getMessage());
@@ -160,13 +164,20 @@ class BancoMovimientoController extends Controller
         ]);
 
         try {
-            $this->bancoService->anularMovimiento(
+            $mov = $this->bancoService->anularMovimiento(
                 (int) $id,
                 $request->motivo_anulacion,
                 $this->idEmpresa(),
                 $this->idUsuario(),
                 false
             );
+            if (is_object($mov) && !empty($mov->id_asiento)) {
+                app(\App\Services\Contabilidad\PartidaAutomaticaService::class)->anularAsiento(
+                    (int) $mov->id_asiento,
+                    $this->idEmpresa(),
+                    $request->motivo_anulacion
+                );
+            }
             return back()->with('success', 'Movimiento anulado y saldo bancario recalculado correctamente.');
         } catch (\Throwable $e) {
             return back()->with('error', $e->getMessage());
