@@ -130,6 +130,10 @@ Route::post('/contabilidad/matriz', [ContabilidadConfigController::class, 'updat
     ->name('contabilidad.config.update');
 Route::post('/contabilidad/matriz/autovincular', [ContabilidadConfigController::class, 'autovincular'])
     ->name('contabilidad.config.autovincular');
+Route::post('/asientos/aprobar-lote', [AsientoController::class, 'aprobarLote'])
+    ->name('asientos.aprobar_lote');
+Route::post('/asientos/{id}/aprobar', [AsientoController::class, 'aprobar'])
+    ->name('asientos.aprobar');
 Route::resource('asientos', AsientoController::class);
 
 Route::get('/mayorizacion', [MayorizacionController::class, 'index'])

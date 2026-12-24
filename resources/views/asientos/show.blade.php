@@ -96,6 +96,13 @@
 
 <div class="show-container">
 
+    @if(session('msg'))
+        <div class="form-alert">{{ session('msg') }}</div>
+    @endif
+    @if(session('error'))
+        <div class="form-alert" style="background:#ffdddd; color:#a20000;">{{ session('error') }}</div>
+    @endif
+
     <h2 class="show-title">
         📘 Asiento Contable {{ $asiento->numero_partida ? $asiento->numero_partida : ('#' . $asiento->id) }}
     </h2>
@@ -150,10 +157,23 @@
         </table>
     </div>
 
-    <div style="margin-top:20px;">
+    <div class="erp-actions" style="margin-top:20px; display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
         <a href="{{ route('asientos.index') }}" class="btn-secondary">← Volver</a>
 
-        <button onclick="window.print()" class="btn-primary" style="margin-left:10px;">
+        @if(($asiento->estado ?? 'borrador') === 'borrador')
+            <form method="POST" action="{{ route('asientos.aprobar', $asiento->id) }}" style="display:inline;"
+                  onsubmit="return confirm('¿Aprobar esta partida? Una vez aprobada no podrá editarse y entrará en la mayorización.');">
+                @csrf
+                <button type="submit" class="btn-primary" style="background:#15803d;">
+                    <i class="fa-solid fa-check"></i> Aprobar Partida
+                </button>
+            </form>
+            <a href="{{ route('asientos.edit', $asiento->id) }}" class="btn-secondary">
+                <i class="fa-solid fa-pen-to-square"></i> Editar Borrador
+            </a>
+        @endif
+
+        <button onclick="window.print()" class="btn-primary">
             🖨 Imprimir
         </button>
     </div>
