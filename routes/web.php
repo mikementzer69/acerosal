@@ -29,6 +29,7 @@ use App\Http\Controllers\LoginController;
 use App\Http\Controllers\Inventario\EmpresaController;
 use App\Http\Controllers\Inventario\CostosController;
 use App\Http\Controllers\CuentaController;
+use App\Http\Controllers\ContabilidadConfigController;
 use App\Http\Controllers\AsientoController;
 use App\Http\Controllers\DemoContabilidadController;
 use App\Http\Controllers\MayorizacionController;
@@ -123,6 +124,12 @@ Route::post('/cuentas/importar/previsualizar', [CuentaController::class, 'previs
 Route::post('/cuentas/importar/confirmar', [CuentaController::class, 'confirmarImportacion'])
     ->name('cuentas.importar.confirmar');
 Route::resource('cuentas', CuentaController::class);
+Route::get('/contabilidad/matriz', [ContabilidadConfigController::class, 'index'])
+    ->name('contabilidad.config.index');
+Route::post('/contabilidad/matriz', [ContabilidadConfigController::class, 'update'])
+    ->name('contabilidad.config.update');
+Route::post('/contabilidad/matriz/autovincular', [ContabilidadConfigController::class, 'autovincular'])
+    ->name('contabilidad.config.autovincular');
 Route::resource('asientos', AsientoController::class);
 
 Route::get('/mayorizacion', [MayorizacionController::class, 'index'])

@@ -77,6 +77,9 @@
         <a class="btn-secondary" href="{{ route('cuentas.importar') }}" style="display:inline-flex; align-items:center; gap:6px;">
             <i class="fa-solid fa-file-excel"></i> Importar Excel (.xlsx / .csv)
         </a>
+        <a class="btn-secondary" href="{{ route('contabilidad.config.index') }}" style="display:inline-flex; align-items:center; gap:6px;">
+            <i class="fa-solid fa-sliders"></i> Matriz Contable
+        </a>
     </div>
 
     {{-- TOTAL --}}
