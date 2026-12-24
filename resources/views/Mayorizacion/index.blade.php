@@ -8,12 +8,21 @@
         <i class="fa-solid fa-calculator"></i> Generar Mayorización
     </h2>
 
-    {{-- ALERTA --}}
+    {{-- ALERTAS --}}
     @if(session('msg'))
         <div class="form-alert">
             {{ session('msg') }}
         </div>
     @endif
+    @if(session('error'))
+        <div class="form-alert" style="background:#ffdddd; color:#a20000;">
+            {{ session('error') }}
+        </div>
+    @endif
+
+    <p style="color:#486581; font-size:0.92rem; margin-top:6px;">
+        Recalcula la tabla <code>saldos_mensuales</code> tomando <strong>únicamente</strong> las partidas en estado <strong>Aprobado</strong> y arrastrando el saldo final del mes anterior.
+    </p>
 
     <div class="mayorizacion-card">
 
@@ -33,7 +42,7 @@
                 <label class="form-label">Mes:</label>
                 <select name="mes" class="form-input" required>
                     @for($i = 1; $i <= 12; $i++)
-                        <option value="{{ $i }}">{{ $i }}</option>
+                        <option value="{{ $i }}" {{ (int) date('n') === $i ? 'selected' : '' }}>{{ $i }}</option>
                     @endfor
                 </select>
             </div>
